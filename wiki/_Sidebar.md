@@ -1,9 +1,8 @@
-### XKeen UI
+### PostqVPN Connect
 
 - [Главная](Home)
-- [Руководство](Guide)
-- [FAQ](FAQ)
+- [Вопросы и ответы](FAQ)
 
 ---
 
-[Релизы](https://github.com/zxc-rv/XKeen-UI/releases) · [Issues](https://github.com/zxc-rv/XKeen-UI/issues)
+[Установка](https://github.com/postq-vpn/PostqVPN-Connect#установка) · [Релизы](https://github.com/postq-vpn/PostqVPN-Connect/releases) · [Что нового](https://github.com/postq-vpn/PostqVPN-Connect/blob/main/CHANGELOG.md)

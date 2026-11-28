@@ -1,89 +1,46 @@
-# XKeen UI
+# PostqVPN Connect
 
-Ультра-лёгкая и быстрая панель управления для [XKeen](https://github.com/jameszeroX/XKeen) — обёртки Xray-core для роутеров Keenetic. Один самодостаточный бинарь, минимум зависимостей, LAN-доступ через браузер.
+Панель для роутеров **Keenetic** и **Netcraze**, которая включает VPN для всего дома: вставляете ссылку на подписку,
+выбираете устройства — и VPN работает на них без отдельных приложений.
 
-![preview](https://github.com/postq-vpn/PostqVPN-Connect/blob/main/docs/preview-v1.3.png?raw=true)
+![Главная страница панели](https://github.com/postq-vpn/PostqVPN-Connect/blob/main/docs/preview-v1.3.png?raw=true)
 
-## Установка
+Установка, возможности и всё, что панель меняет на роутере, — в [README](https://github.com/postq-vpn/PostqVPN-Connect#readme).
+Ответы на частые вопросы — в разделе [Вопросы и ответы](FAQ).
 
-Стабильная версия:
+## Коротко
 
-```sh
-curl https://raw.githubusercontent.com/zxc-rv/XKeen-UI/main/setup.sh | sh
-```
+| | |
+| --- | --- |
+| Адрес панели | `http://192.168.1.1:1000` (IP вашего роутера, порт `1000`) |
+| Установка и обновление | `curl -L https://raw.githubusercontent.com/postq-vpn/PostqVPN-Connect/main/setup.sh \| sh -s -- auto` |
+| Пароль | После установки выключен — включите в «Настройки» → «Вход в панель» |
+| Журнал панели | `/opt/var/log/xkeen-ui.log` |
 
-Бета:
+## Команды на роутере
 
-```sh
-curl https://raw.githubusercontent.com/zxc-rv/XKeen-UI/main/setup.sh | sh -s -- beta
-```
+| Команда | Что делает |
+| --- | --- |
+| `xkeen-ui start` / `stop` / `restart` / `status` | Управление панелью |
+| `xkeen-ui reset-password` | Сбросить пароль; новый задаётся при следующем входе |
+| `xkeen-ui setup` | Запустить установщик |
+| `xkeen-ui -v` | Версия панели и модель роутера |
 
-Скрипт интерактивный, предлагает меню:
+## Где что лежит
 
-1. Установить / переустановить
-2. Обновить
-3. Удалить
+| Путь | Что это |
+| --- | --- |
+| `/opt/sbin/xkeen-ui` | Программа панели |
+| `/opt/etc/init.d/S99xkeen-ui` | Скрипт запуска; здесь же меняется порт (`ARGS="-p 1000"`) |
+| `/opt/etc/xkeen/xkeen-ui.json` | Настройки панели |
+| `/opt/etc/xkeen/xkeen.json` | Настройки XKeen, в том числе токен доступа к роутеру |
+| `/opt/var/log/xray` | Журналы Xray |
+| `/opt/backups` | Резервные копии конфигов |
 
-Архитектура определяется автоматически (`uname -m`, `/proc/cpuinfo`, `lscpu`).
+## Поддерживаемые роутеры
 
-## Доступ
-
-После установки панель доступна по адресу `http://<router-ip>:1000`. Порт по умолчанию — **1000**, меняется в init-скрипте `/opt/etc/init.d/S99xkeen-ui` через `ARGS="-p <PORT>"`.
-
-Авторизация **по умолчанию выключена** — после установки панель открывается без пароля. Чтобы включить:
-
-1. Открыть `Настройки` → переключатель `Авторизация`.
-2. После включения панель предложит экран установки пароля.
-
-Хеширование — Argon2. Защита от перебора: 5 неуспешных попыток → блокировка на 60 секунд. Сброс пароля из CLI: `xkeen-ui --reset-password`.
-
-## Возможности
-
-- Мониторинг и управление сервисом XKeen (start / stop / restart / status)
-- Редактор конфигов с подсветкой, валидацией и форматированием (CodeMirror 6)
-- Просмотр логов в реальном времени: авто-обновление, фильтрация, выбор таймзоны
-- Установка и обновление ядра Xray
-- Генератор outbound из подписочных ссылок (доступен также автономно: [Outbound Generator](https://zxc-rv.github.io/XKeen-UI/Outbound_Generator/))
-- Сканер DAT-файлов (geoip / geosite) — ruleset inspector
-- Резервное копирование и восстановление конфигов
-
-## Поддерживаемые архитектуры
-
-| Бинарь | Rust target | Применение |
-|---|---|---|
-| `xkeen-ui-arm64-v8a` | `aarch64-unknown-linux-musl` | Keenetic ARM64 |
-| `xkeen-ui-mips32` | `mips-unknown-linux-musl` | Keenetic MIPS |
-| `xkeen-ui-mips32le` | `mipsel-unknown-linux-musl` | Keenetic MIPSEL |
-
-| Команда | Описание |
-|----------|----------|
-| `create-init` | Создать init-скрипт |
-| `start` | Запустить сервис (требуется init-скрипт) |
-| `stop` | Остановить сервис (требуется init-скрипт) |
-| `restart` | Перезапустить сервис (требуется init-скрипт) |
-| `status` | Показать статус сервиса (требуется init-скрипт) |
-| `reset-password` | Сбросить пароль и перезапустить сервис (требуется init-скрипт) |
-| `setup` | Запустить установочный скрипт |
-
-| Опция | Описание |
-|--------|----------|
-| `-p, --port <PORT>` | Запуск сервиса с указанием порта (по умолчанию: `1000`) |
-| `-d, --debug` | Режим отладки |
-| `-h, --help` | Показать список доступных команд|
-
-## Пути в системе
-
-| Путь | Назначение |
-|---|---|
-| `/opt/sbin/xkeen-ui` | бинарь |
-| `/opt/etc/init.d/S99xkeen-ui` | init-скрипт |
-| `/opt/etc/xkeen/xkeen-ui.json` | конфиг панели |
-| `/opt/backups` | бэкапы конфигураций |
-
-## Ссылки
-
-- [Руководство](Guide) — пошаговая настройка _(в разработке)_
-- [FAQ](FAQ) — Часто задаваемые вопросы
-- [Outbound Generator (web)](https://zxc-rv.github.io/XKeen-UI/Outbound_Generator/)
-- [Релизы](https://github.com/zxc-rv/XKeen-UI/releases)
-- [Issues](https://github.com/zxc-rv/XKeen-UI/issues)
+| Архитектура (`opkg print-architecture`) | Файл в релизе |
+| --- | --- |
+| `aarch64` | `xkeen-ui-arm64-v8a` |
+| `mipsel` | `xkeen-ui-mips32le` |
+| `mips` | `xkeen-ui-mips32` |
