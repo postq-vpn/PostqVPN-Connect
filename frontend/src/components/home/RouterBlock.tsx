@@ -71,12 +71,14 @@ export function RouterBlock() {
 /** Плитка загрузки: значение и полоса. */
 function LoadTile({ label, value, extra, percent }: { label: string; value: string; extra?: string; percent: number }) {
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-[var(--rd-radius-md)] bg-[var(--rd-field)] p-4">
+    // Значение не переносится; «из …» на узкой плитке уходит на строку ниже, а полоса
+    // остаётся внизу — вровень с соседней плиткой
+    <div className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--rd-radius-md)] bg-[var(--rd-field)] p-4 max-[380px]:p-3">
       <div className="flex min-w-0 flex-col gap-1">
         <dt className="rd-meta">{label}</dt>
-        <dd className="flex min-w-0 items-baseline gap-1.5">
-          <span className="rd-value text-[var(--rd-heading)]">{value}</span>
-          {extra && <span className="rd-meta truncate">{extra}</span>}
+        <dd className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+          <span className="rd-value whitespace-nowrap text-[var(--rd-heading)]">{value}</span>
+          {extra && <span className="rd-meta whitespace-nowrap">{extra}</span>}
         </dd>
       </div>
       <ProgressTrack percent={percent} label={label} />

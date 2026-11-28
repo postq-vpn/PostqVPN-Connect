@@ -11,7 +11,7 @@ import {
   Search as IconSearch,
   X as IconX,
 } from 'lucide-react'
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { apiCall } from '../../lib/api'
 import { useAppActions } from '../../lib/store'
 import { cn } from '../../lib/utils'
@@ -299,26 +299,7 @@ function DevicesManager({ state, scroll }: { state: DevicesState; scroll?: boole
             {selecting ? 'Отмена' : 'Выбрать'}
           </button>
         </div>
-        {segments.length > 1 && (
-          <div role="group" aria-label="Сеть" className="flex gap-1 overflow-x-auto rounded-[14px] bg-[var(--rd-field)] p-1">
-            {[null, ...segments].map((s) => (
-              <button
-                key={s ?? ''}
-                type="button"
-                aria-pressed={segment === s}
-                onClick={() => setSegment(s)}
-                className={cn(
-                  'h-9 flex-1 cursor-pointer rounded-[10px] px-3 text-[15px] font-medium whitespace-nowrap transition-colors',
-                  segment === s
-                    ? 'bg-[var(--rd-surface)] text-[var(--rd-heading)] shadow-[0_2px_10px_rgba(0,0,0,0.06)] dark:bg-[var(--rd-chip-hover)]'
-                    : 'text-[var(--rd-caption)] hover:text-[var(--rd-heading)]'
-                )}
-              >
-                {s ?? 'Все'}
-              </button>
-            ))}
-          </div>
-        )}
+        {segments.length > 1 && <SegmentFilter segments={segments} value={segment} onChange={setSegment} />}
       </div>
 
       <div className={cn('flex flex-col gap-(--rd-space-card)', scroll && '-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1')}>
@@ -392,6 +373,76 @@ function DevicesManager({ state, scroll }: { state: DevicesState; scroll?: boole
         </>
       )}
     </>
+  )
+}
+
+/** Края, за которыми есть что прокрутить: там текст растворяется. */
+const FADE_MASK = {
+  none: undefined,
+  left: 'linear-gradient(to right, transparent, #000 24px)',
+  right: 'linear-gradient(to left, transparent, #000 24px)',
+  both: 'linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent)',
+} as const
+
+/**
+ * Фильтр по сетям. Не помещается — листается по горизонтали без полосы прокрутки. Отступ у
+ * подложки снаружи: внутри прокрутки браузеры теряют отступ справа, и последняя вкладка
+ * упиралась бы в край.
+ */
+function SegmentFilter({ segments, value, onChange }: { segments: string[]; value: string | null; onChange: (s: string | null) => void }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [fade, setFade] = useState<keyof typeof FADE_MASK>('none')
+
+  const updateFade = useCallback(() => {
+    const el = scroller.current
+    if (!el) return
+    const left = el.scrollLeft > 1
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+    setFade(left && right ? 'both' : left ? 'left' : right ? 'right' : 'none')
+  }, [])
+
+  useLayoutEffect(() => {
+    updateFade()
+    const el = scroller.current
+    if (!el) return
+    const observer = new ResizeObserver(updateFade)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [updateFade, segments])
+
+  function select(s: string | null, button: HTMLButtonElement) {
+    onChange(s)
+    button.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+  }
+
+  return (
+    <div className="rounded-[14px] bg-[var(--rd-field)] p-1">
+      <div
+        ref={scroller}
+        role="group"
+        aria-label="Сеть"
+        onScroll={updateFade}
+        style={{ maskImage: FADE_MASK[fade], WebkitMaskImage: FADE_MASK[fade] }}
+        className="flex [scrollbar-width:none] gap-1 overflow-x-auto overscroll-x-contain rounded-[10px] [&::-webkit-scrollbar]:hidden"
+      >
+        {[null, ...segments].map((s) => (
+          <button
+            key={s ?? ''}
+            type="button"
+            aria-pressed={value === s}
+            onClick={(e) => select(s, e.currentTarget)}
+            className={cn(
+              'h-9 shrink-0 grow cursor-pointer rounded-[10px] px-3 text-[15px] font-medium whitespace-nowrap transition-colors',
+              value === s
+                ? 'bg-[var(--rd-surface)] text-[var(--rd-heading)] shadow-[0_2px_10px_rgba(0,0,0,0.06)] dark:bg-[var(--rd-chip-hover)]'
+                : 'text-[var(--rd-caption)] hover:text-[var(--rd-heading)]'
+            )}
+          >
+            {s ?? 'Все'}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 

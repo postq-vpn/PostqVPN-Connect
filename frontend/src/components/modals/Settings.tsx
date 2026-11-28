@@ -547,7 +547,7 @@ export function SettingsPanel({ onOpenLog, bodyClassName }: { onOpenLog: () => v
       <SettingsGroup title="Оформление">
         <div className="flex flex-col gap-3 px-4 py-3.5">
           <span className="text-[15px] leading-5 font-medium text-[var(--rd-heading)]">Тема</span>
-          <div role="radiogroup" aria-label="Тема" className="grid grid-cols-3 gap-1 rounded-[12px] bg-[var(--rd-surface)] p-1">
+          <div role="radiogroup" aria-label="Тема" className="flex gap-1 rounded-[12px] bg-[var(--rd-surface)] p-1">
             {themeOptions.map((o) => (
               <button
                 key={o.value}
@@ -556,7 +556,8 @@ export function SettingsPanel({ onOpenLog, bodyClassName }: { onOpenLog: () => v
                 aria-checked={settings.theme === o.value}
                 onClick={() => setTheme(o.value)}
                 className={cn(
-                  'h-9 cursor-pointer rounded-[9px] px-1 text-[14px] font-medium whitespace-nowrap transition-colors',
+                  // Ширина — по подписи плюс поровну свободного места: длинная «Как в системе» не вылезает
+                  'h-9 min-w-0 flex-auto cursor-pointer rounded-[9px] px-2.5 text-[14px] font-medium whitespace-nowrap transition-colors',
                   settings.theme === o.value
                     ? 'bg-[var(--rd-field)] text-[var(--rd-heading)] dark:bg-[var(--rd-chip-hover)]'
                     : 'text-[var(--rd-caption)] hover:text-[var(--rd-heading)]'
