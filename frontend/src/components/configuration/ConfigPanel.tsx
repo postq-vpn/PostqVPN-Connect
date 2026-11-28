@@ -24,7 +24,6 @@ import {
   ExternalLink as IconExternalLinkFilled,
   FilePlus as IconFilePlus,
   FileText as IconFileText,
-  Link as IconLink,
   Pencil as IconPencil,
   RefreshCw as IconRefresh,
   Route as IconRoute,
@@ -85,7 +84,6 @@ export const tabLabel = (file: string) =>
     .replace(/^\d+_/, '')
 
 interface Props {
-  onOpenImport: () => void
   onOpenTemplate: () => void
   onOpenGeoScan: () => void
   onOpenRouteTest: () => void
@@ -280,7 +278,6 @@ function ConfigTab({ config, showToast, onRefreshConfigs, withContextMenu = fals
 }
 
 export function ConfigPanel({
-  onOpenImport,
   onOpenTemplate,
   onOpenGeoScan,
   onOpenRouteTest,
@@ -821,9 +818,6 @@ export function ConfigPanel({
                     <DropdownMenuContent align="end" className="min-w-64">
                       <DropdownMenuGroup>
                         <DropdownMenuLabel>Утилиты</DropdownMenuLabel>
-                        <DropdownMenuItem onClick={onOpenImport}>
-                          <IconLink /> Добавить подключение
-                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={onOpenTemplate}>
                           <IconFileText /> Шаблоны конфигураций
                         </DropdownMenuItem>

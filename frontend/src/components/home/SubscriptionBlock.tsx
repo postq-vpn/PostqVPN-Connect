@@ -42,14 +42,9 @@ export function SubscriptionBlock({
   if (subs.length === 0)
     return (
       <section className="rd-card flex flex-col gap-(--rd-space-card)" aria-labelledby="sub-empty-title">
-        <div className="flex flex-col gap-(--rd-space-item)">
-          <h2 id="sub-empty-title" className="rd-title">
-            Подключите PostqVPN
-          </h2>
-          <p className="rd-body max-w-[42ch] text-[var(--rd-body)]">
-            Скопируйте ссылку на подписку в личном кабинете и вставьте её сюда. VPN заработает на всех устройствах дома.
-          </p>
-        </div>
+        <h2 id="sub-empty-title" className="rd-title">
+          Подключите PostqVPN
+        </h2>
         <div className="flex flex-col gap-(--rd-space-item)">
           <button type="button" className="rd-btn w-full" onClick={onAdd}>
             Вставить ссылку

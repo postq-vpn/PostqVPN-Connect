@@ -53,11 +53,8 @@ function useThemeMode(theme: ThemeMode) {
 
 interface ModalManagerProps {
   onInstalled: () => void
-  onGenerate: (uri: string) => { content: string; type: string } | null
-  onAddToConfig: (content: string, position: 'start' | 'end') => void
   onImportTemplate: (url: string) => Promise<void>
   onSubscriptionSaved: () => void
-  welcome: boolean
   openModal: (modal: string) => void
   onOpenLog: () => void
   onOpenFile: (file: string) => void
@@ -65,11 +62,8 @@ interface ModalManagerProps {
 
 const ModalManager = memo(function ModalManager({
   onInstalled,
-  onGenerate,
-  onAddToConfig,
   onImportTemplate,
   onSubscriptionSaved,
-  welcome,
   openModal,
   onOpenLog,
   onOpenFile,
@@ -97,9 +91,7 @@ const ModalManager = memo(function ModalManager({
         />
       )}
       {mountUpdate && <UpdateModal onInstalled={onInstalled} />}
-      {mountImport && (
-        <ImportModal onGenerate={onGenerate} onAddToConfig={onAddToConfig} onSubscriptionSaved={onSubscriptionSaved} welcome={welcome} />
-      )}
+      {mountImport && <ImportModal onSubscriptionSaved={onSubscriptionSaved} />}
       {mountTemplate && <TemplateModal onImport={onImportTemplate} />}
       {mountSettings && <SettingsModal onOpenLog={onOpenLog} onOpenFile={onOpenFile} />}
       {mountGeoScan && <GeoScanModal />}
@@ -377,9 +369,7 @@ function AppContent({ onLogout }: { onLogout: () => void }) {
     onSelectFile: openFile,
   }
   const [subsReloadKey, setSubsReloadKey] = useState(0)
-  const [welcome, setWelcome] = useState(false)
   const onSubscriptionSaved = useCallback(() => {
-    setWelcome(false)
     setSubsReloadKey((k) => k + 1)
     void refreshConfigsSilently()
   }, [refreshConfigsSilently])
@@ -391,17 +381,10 @@ function AppContent({ onLogout }: { onLogout: () => void }) {
       if (welcomeCheckedRef.current) return
       welcomeCheckedRef.current = true
       if (subs.length > 0) return
-      setWelcome(true)
       setTimeout(() => dispatch({ type: 'SHOW_MODAL', modal: 'showImportModal', show: true }), 300)
     },
     [dispatch]
   )
-
-  const generateConfig = useCallback((uri: string) => {
-    const existingConfig = editorRef.current?.getValue() ?? ''
-    if (typeof (window as any).generateOutbound === 'function') return (window as any).generateOutbound(uri, existingConfig)
-    throw new Error('Parser not loaded')
-  }, [])
 
   const importTemplate = useCallback(
     async (url: string) => {
@@ -433,54 +416,6 @@ function AppContent({ onLogout }: { onLogout: () => void }) {
     [dispatch, showToast]
   )
 
-  const addToConfig = useCallback(
-    (generated: string, position: 'start' | 'end') => {
-      const appState = getAppState()
-      let targetIndex = configActionsRef.current.getActiveIndex()
-
-      try {
-        const obj = parseJsonc(appState.configs[targetIndex].content)
-        if (!Array.isArray(obj.outbounds)) throw new Error()
-      } catch {
-        targetIndex = appState.configs.findIndex((cfg) => {
-          try {
-            return Array.isArray(parseJsonc(cfg.content).outbounds)
-          } catch {
-            return false
-          }
-        })
-        if (targetIndex === -1) {
-          showToast('Массив outbounds не найден', 'error')
-          return
-        }
-      }
-
-      if (targetIndex !== configActionsRef.current.getActiveIndex()) configActionsRef.current.switchTab(targetIndex)
-
-      setTimeout(() => {
-        const editorWrapper = editorRef.current
-        if (!editorWrapper) return
-        try {
-          const obj = parseJsonc(editorWrapper.getValue())
-          if (position === 'start') obj.outbounds.unshift(JSON.parse(generated))
-          else obj.outbounds.push(JSON.parse(generated))
-          editorWrapper.replaceAll(JSON.stringify(obj, null, 2))
-          setTimeout(() => editorWrapper.revealLine(position === 'start' ? 1 : editorWrapper.getLineCount()), 0)
-        } catch (e: any) {
-          showToast(`Ошибка парсинга: ${e.message}`, 'error')
-        }
-      }, 150)
-    },
-    [showToast]
-  )
-
-  const addToConfigVisible = useCallback(
-    (content: string, position: 'start' | 'end') => {
-      setView('files')
-      addToConfig(content, position)
-    },
-    [addToConfig, setView]
-  )
   const importTemplateVisible = useCallback(
     async (url: string) => {
       setView('files')
@@ -568,7 +503,6 @@ function AppContent({ onLogout }: { onLogout: () => void }) {
                   <ConfigPanel
                     editorRef={editorRef}
                     configActionsRef={configActionsRef}
-                    onOpenImport={() => openModal('showImportModal')}
                     onOpenTemplate={() => openModal('showTemplateModal')}
                     onOpenGeoScan={() => openModal('showGeoScanModal')}
                     onOpenRouteTest={() => openModal('showRouteTestModal')}
@@ -590,11 +524,8 @@ function AppContent({ onLogout }: { onLogout: () => void }) {
       <Toast />
       <ModalManager
         onInstalled={onInstalled}
-        onGenerate={generateConfig}
-        onAddToConfig={addToConfigVisible}
         onImportTemplate={importTemplateVisible}
         onSubscriptionSaved={onSubscriptionSaved}
-        welcome={welcome}
         openModal={openModal}
         onOpenLog={openLog}
         onOpenFile={openFile}
