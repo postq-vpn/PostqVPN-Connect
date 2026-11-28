@@ -58,6 +58,20 @@ fn display_name(host: &Value) -> Option<String> {
     .map(String::from)
 }
 
+/// Зарегистрировано ли устройство в роутере (`known host`). Если прошивка поле не отдаёт —
+/// считаем, что да.
+fn registered(host: &Value) -> bool {
+    host.get("registered").and_then(Value::as_bool).unwrap_or(true)
+}
+
+/// Имя для регистрации устройства: то, что видно в списке, а если его нет или оно не годится
+/// для команды — MAC.
+fn register_name(host: &Value, mac: &str) -> String {
+    display_name(host)
+        .filter(|n| valid_name(n))
+        .unwrap_or_else(|| mac.to_string())
+}
+
 /// Описание политики («xkeen») или её имя, если описания нет.
 fn policy_title(policies: &Value, name: &str) -> String {
     policies
@@ -144,26 +158,42 @@ async fn change_vpn(state: &AppState, macs: &[String], enabled: bool) -> Result<
     if !xkeen.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(format!("Непонятное имя политики xkeen: {xkeen}"));
     }
+    let hosts = rci::get(state, "show/ip/hotspot").await?;
     // Устройство из сегмента, который целиком идёт через VPN, своей привязкой не исключить
-    let (hosts, hotspot) = match enabled {
-        true => (Value::Null, Value::Null),
-        false => (
-            rci::get(state, "show/ip/hotspot").await?,
-            rci::get(state, "ip/hotspot").await?,
-        ),
+    let hotspot = match enabled {
+        true => Value::Null,
+        false => rci::get(state, "ip/hotspot").await?,
     };
     let mut failed = Vec::new();
     for mac in macs {
+        let host = as_list(hosts.get("host"))
+            .into_iter()
+            .find(|h| text(h, "mac").is_some_and(|m| m.eq_ignore_ascii_case(mac)));
         let segment_vpn = !enabled
-            && as_list(hosts.get("host"))
-                .into_iter()
-                .find(|h| text(h, "mac").is_some_and(|m| m.eq_ignore_ascii_case(mac)))
+            && host
                 .and_then(host_segment)
                 .and_then(|s| segment_policy(&hotspot, s))
                 .is_some_and(|p| p == xkeen);
         if segment_vpn {
             failed.push((mac.clone(), "через VPN идёт весь его сегмент".to_string()));
             continue;
+        }
+        let unregistered = host.is_some_and(|h| !registered(h));
+        // У незарегистрированного своей привязки нет — снимать нечего
+        if !enabled && unregistered {
+            continue;
+        }
+        // Привязку к политике роутер держит только у зарегистрированных: регистрируем сами
+        if enabled && unregistered {
+            let name = register_name(host.unwrap(), mac);
+            if let Err(e) = rci::command(state, &format!("known host \"{name}\" {mac}")).await {
+                failed.push((mac.clone(), format!("не удалось зарегистрировать в роутере: {e}")));
+                continue;
+            }
+            log(
+                "INFO",
+                format!("Устройство {mac} зарегистрировано в роутере как «{name}»"),
+            );
         }
         let command = match enabled {
             true => format!("ip hotspot host {mac} policy {xkeen}"),
@@ -298,6 +328,20 @@ mod tests {
             devices(&hosts, &hotspot, &policies, None)
                 .iter()
                 .all(|d| d["vpn"] == false)
+        );
+    }
+
+    #[test]
+    fn reads_registration_and_name_for_it() {
+        assert!(!registered(&json!({ "registered": false })));
+        assert!(registered(&json!({ "registered": true })));
+        assert!(registered(&json!({})));
+        let mac = "aa:00:00:00:00:01";
+        assert_eq!(register_name(&json!({ "hostname": "phone" }), mac), "phone");
+        assert_eq!(register_name(&json!({ "hostname": "bad\"name" }), mac), mac);
+        assert_eq!(
+            register_name(&json!({ "name": "AA:00:00:00:00:01 - Home - 2026-11-06 12:48" }), mac),
+            mac
         );
     }
 
