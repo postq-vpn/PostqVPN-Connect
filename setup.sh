@@ -206,6 +206,8 @@ uninstall_xkeenui() {
 # Неудача установку не прерывает: политику можно создать позже из панели.
 ensure_xkeen_policy() {
   local out_file="/tmp/xkeen-ui-policy.$$" result
+  # Панели до этой версии команду не знают — тогда политику по-прежнему создают в панели
+  "$XKEENUI_BIN" --help 2>/dev/null | grep -q 'ensure-policy' || return 0
   "$XKEENUI_BIN" ensure-policy $1 > "$out_file" 2>/dev/null &
   if spinner $! "Политика xkeen в роутере..."; then
     result=$(tail -n 1 "$out_file")
