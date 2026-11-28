@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrandLogo } from '../ui/postq-logo'
 
 const RETRY_MS = 5000
+/** Длительность одного оборота `animate-spin`. */
+const SPIN_MS = 1000
 
 /** Экран вместо панели, пока роутер не отвечает. Сам переспрашивает роутер: по таймеру, при возврате
  * в приложение и при появлении сети — и отдаёт ответ, как только роутер снова на связи. */
@@ -18,11 +20,17 @@ export function RouterUnreachable({ onReachable, overlay = false }: { onReachabl
     onReachableRef.current = onReachable
   }, [onReachable])
 
-  const check = useCallback(async () => {
+  /** Фоновые проверки идут молча; ручная крутит иконку целыми оборотами, чтобы она не обрывалась на полпути. */
+  const check = useCallback(async (manual = false) => {
     if (checkingRef.current) return
     checkingRef.current = true
-    setChecking(true)
+    if (manual) setChecking(true)
+    const started = performance.now()
     const info = await probeRouter()
+    if (manual) {
+      const elapsed = performance.now() - started
+      await new Promise((r) => setTimeout(r, Math.ceil(Math.max(elapsed, 1) / SPIN_MS) * SPIN_MS - elapsed))
+    }
     checkingRef.current = false
     setChecking(false)
     if (info) onReachableRef.current(info)
@@ -69,20 +77,13 @@ export function RouterUnreachable({ onReachable, overlay = false }: { onReachabl
             {online ? 'Роутер недоступен' : 'Нет подключения к сети'}
           </h1>
           <p id="unreachable-text" className="text-muted-foreground text-sm text-pretty">
-            {online
-              ? `Панель не получает ответа от роутера (${location.host}). Если вы не дома — подключитесь к домашнему Wi-Fi. Если дома — проверьте, что роутер включён.`
-              : 'Телефон не подключён ни к Wi-Fi, ни к мобильной сети. Панель откроется, когда связь появится.'}
+            {online ? 'Подключитесь к домашнему Wi-Fi или проверьте, что роутер включён.' : 'Подключитесь к Wi-Fi или мобильной сети.'}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Button onClick={() => void check()} disabled={checking}>
-            <IconRetry size={16} aria-hidden="true" className={cn(checking && 'animate-spin')} />
-            {checking ? 'Проверяем…' : 'Повторить'}
-          </Button>
-          <span className="text-muted-foreground text-xs" aria-live="polite">
-            {checking ? '' : 'Проверяем автоматически'}
-          </span>
-        </div>
+        <Button onClick={() => void check(true)} aria-busy={checking} className="pr-5 pl-4">
+          <IconRetry size={16} strokeWidth={2.75} aria-hidden="true" className={cn(checking && 'animate-spin')} />
+          Повторить
+        </Button>
       </div>
     </div>
   )
