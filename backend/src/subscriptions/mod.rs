@@ -187,17 +187,17 @@ impl Subscription {
 
     /// Переносит состояние из сохранённой версии при редактировании.
     fn keep_status(&mut self, from: &Subscription) {
-        self.title = from.title.clone();
-        self.tag_title = from.tag_title.clone();
-        self.auto_disabled = from.auto_disabled.clone();
+        self.title.clone_from(&from.title);
+        self.tag_title.clone_from(&from.tag_title);
+        self.auto_disabled.clone_from(&from.auto_disabled);
         self.last_update = from.last_update;
         self.last_attempt = from.last_attempt;
-        self.last_error = from.last_error.clone();
+        self.last_error.clone_from(&from.last_error);
         self.servers = from.servers;
         self.total_servers = from.total_servers;
-        self.userinfo = from.userinfo.clone();
-        self.cached_outbounds = from.cached_outbounds.clone();
-        self.server_names = from.server_names.clone();
+        self.userinfo.clone_from(&from.userinfo);
+        self.cached_outbounds.clone_from(&from.cached_outbounds);
+        self.server_names.clone_from(&from.server_names);
         self.proxy = from.proxy;
     }
 
@@ -713,7 +713,7 @@ async fn sync_auto_tags(store: &mut Store) -> bool {
             }
             changed = true;
         }
-        sub.tag_title = sub.title.clone();
+        sub.tag_title.clone_from(&sub.title);
     }
     changed
 }
@@ -753,7 +753,7 @@ async fn refresh(state: &AppState, sub: &mut Subscription) -> Result<bool, Strin
             sub.last_error = None;
             sub.servers = enabled;
             sub.total_servers = fetched.outbounds.len();
-            sub.cached_outbounds = fetched.outbounds.clone();
+            sub.cached_outbounds.clone_from(&fetched.outbounds);
             sub.server_names = fetched.names.clone();
             sub.userinfo = fetched.userinfo;
             if let Some(t) = fetched.title.clone() {
@@ -970,7 +970,7 @@ pub async fn get_default_routing() -> impl IntoResponse {
         .subscriptions
         .iter()
         .find(|s| s.proxy)
-        .or(store.subscriptions.first())
+        .or_else(|| store.subscriptions.first())
         .map(|s| s.tag.as_str())
         .unwrap_or("subscription_1");
     (
@@ -999,11 +999,7 @@ pub async fn get_subscriptions(State(state): State<AppState>) -> impl IntoRespon
 async fn taken_tags(store: &Store) -> HashSet<String> {
     let mut taken: HashSet<String> = store.subscriptions.iter().map(|s| s.tag.clone()).collect();
     let conf_files = routing::read_conf_files().await;
-    taken.extend(
-        routing::outbound_tags(&conf_files)
-            .into_iter()
-            .map(|(tag, _)| tag.to_string()),
-    );
+    taken.extend(routing::outbound_tags(&conf_files).into_iter().map(|(tag, _)| tag));
     if let Ok(mut dir) = tokio::fs::read_dir(XRAY_CONF_DIR).await {
         while let Ok(Some(entry)) = dir.next_entry().await {
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -1064,7 +1060,7 @@ pub async fn post_preview(State(state): State<AppState>, Json(req): Json<Preview
                 };
                 sub.disabled_servers = sub.disabled_servers.iter().map(|t| move_tag(t)).collect();
                 sub.primary = move_tag(&sub.primary);
-                sub.tag = suggested_tag.clone();
+                sub.tag.clone_from(&suggested_tag);
             }
             sub.server_names = std::mem::take(&mut fetched.names);
             let servers: Vec<Value> = fetched.outbounds.iter().map(|o| server_summary(&sub, o)).collect();
@@ -1136,7 +1132,7 @@ pub async fn post_subscription(State(state): State<AppState>, Json(mut sub): Jso
         return fail(e);
     }
     if sub.auto_tag {
-        sub.tag_title = sub.title.clone();
+        sub.tag_title.clone_from(&sub.title);
     }
     let first = store.subscriptions.is_empty();
     store.subscriptions.push(sub.clone());
@@ -1330,7 +1326,7 @@ mod tests {
         let all = vec![json!({ "tag": "sub--NL" }), json!({ "tag": "sub--DE" })];
         let mut sub = Subscription {
             tag: "sub".into(),
-            disabled_servers: vec![" sub--NL ".into(), "".into(), "sub--gone".into()],
+            disabled_servers: vec![" sub--NL ".into(), String::new(), "sub--gone".into()],
             ..Default::default()
         };
         sub.normalize();
@@ -1548,7 +1544,7 @@ mod tests {
         assert!(
             Subscription {
                 filter: "(".into(),
-                ..ok.clone()
+                ..ok
             }
             .validate()
             .is_err()

@@ -308,7 +308,7 @@ fn should_ask(record: Option<&Value>, enabled: bool) -> bool {
             let auto = r
                 .get("auto")
                 .and_then(Value::as_bool)
-                .unwrap_or(r.get("disabled_at").is_some());
+                .unwrap_or_else(|| r.get("disabled_at").is_some());
             auto && !is_pending(r) && r.get("answered").and_then(Value::as_bool) != Some(true)
         })
 }
@@ -369,7 +369,7 @@ mod tests {
     #[test]
     fn default_subnet_does_not_take_another_segments_name() {
         let free = default_subnets(&json!({}));
-        assert_eq!(segment_subnets(&Value::Object(free.clone()), "Bridge0"), ["Default"]);
+        assert_eq!(segment_subnets(&Value::Object(free), "Bridge0"), ["Default"]);
         let taken = default_subnets(&json!({ "Default": { "bind": "Bridge1" } }));
         assert_eq!(taken.keys().collect::<Vec<_>>(), ["ipv6Subnet_Bridge0"]);
     }

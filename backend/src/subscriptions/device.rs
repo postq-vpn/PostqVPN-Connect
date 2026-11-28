@@ -112,10 +112,13 @@ fn parse_mac(raw: &str) -> Option<String> {
 
 fn sha256_hex(input: &str) -> String {
     use sha2::{Digest, Sha256};
+    use std::fmt::Write;
     Sha256::digest(input.as_bytes())
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+        .fold(String::with_capacity(64), |mut hex, b| {
+            let _ = write!(hex, "{b:02x}");
+            hex
+        })
 }
 
 /// Источник ключа: «serial», «mac» или «random».
@@ -305,7 +308,7 @@ mod hwid_tests {
             Some((key.clone(), Some("random".into())))
         );
         // формат v1.1.19: только ключ
-        assert_eq!(parse_key_file(&format!("{key}\n")), Some((key.clone(), None)));
+        assert_eq!(parse_key_file(&format!("{key}\n")), Some((key, None)));
         assert_eq!(parse_key_file("мусор"), None);
         assert_eq!(parse_key_file("serial короткий"), None);
         assert_eq!(parse_key_file(""), None);

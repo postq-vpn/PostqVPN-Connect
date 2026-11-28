@@ -223,14 +223,11 @@ pub async fn post_ping(Json(req): Json<PingReq>) -> impl IntoResponse {
             }
         }
     }
-    let tcp_targets: Vec<(String, String, u16)> = via_tcp
-        .iter()
-        .map(|t| (t.tag.clone(), t.address.clone(), t.port))
-        .collect();
-    let tcp = futures_util::future::join_all(tcp_targets.into_iter().map(|(tag, address, port)| async move {
-        let r = tcp_ping(&address, port).await;
-        (tag, r)
-    }))
+    let tcp = futures_util::future::join_all(
+        via_tcp
+            .iter()
+            .map(|t| async move { (t.tag.clone(), tcp_ping(&t.address, t.port).await) }),
+    )
     .await;
     for (tag, r) in tcp {
         results.insert(tag, ping_json(r));

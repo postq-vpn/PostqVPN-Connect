@@ -48,7 +48,7 @@ pub fn process_log_line(line: String, tz: i32) -> String {
             let ts = DateTime::parse_from_rfc3339(&caps[1])
                 .map(|t| t + offset)
                 .map(|t| t.format("%Y/%m/%d %H:%M:%S%.6f").to_string())
-                .unwrap_or(caps[1].into());
+                .unwrap_or_else(|_| caps[1].into());
             out = format!("{} [{}] {}", ts, caps[2].to_uppercase(), &caps[3]);
         }
     } else {
@@ -61,7 +61,7 @@ pub fn process_log_line(line: String, tz: i32) -> String {
             let rest = &out[19..];
             let rest_bytes = rest.as_bytes();
             let trim_micros =
-                rest_bytes.len() >= 10 && rest_bytes[0] == b'.' && rest_bytes[1..10].iter().all(|b| b.is_ascii_digit());
+                rest_bytes.len() >= 10 && rest_bytes[0] == b'.' && rest_bytes[1..10].iter().all(u8::is_ascii_digit);
             let formatted_ts = (t + offset).format("%Y/%m/%d %H:%M:%S").to_string();
             out = if trim_micros {
                 format!("{}{}{}", formatted_ts, &rest[..7], &rest[10..])

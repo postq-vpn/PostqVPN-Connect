@@ -94,7 +94,7 @@ fn read_log_file(p: String, offset: u64, query: String, full: bool, tz: i32) -> 
     let keywords: Vec<String> = query
         .split('|')
         .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
+        .map(std::string::ToString::to_string)
         .collect();
     let reader = BufReader::new(f);
 
@@ -144,7 +144,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
 
     {
         let mut guard = state.log_watcher.lock().await;
-        let need_spawn = guard.as_ref().is_none_or(|h| h.is_finished());
+        let need_spawn = guard.as_ref().is_none_or(tokio::task::AbortHandle::is_finished);
         if need_spawn {
             if debug {
                 println!("{} [INFO] 🚀 Starting log watcher...", ts());

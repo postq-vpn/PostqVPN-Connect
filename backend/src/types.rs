@@ -257,7 +257,7 @@ impl AppSettings {
             .iter()
             .map(|p| {
                 if p.starts_with("http") {
-                    p.to_string()
+                    p.clone()
                 } else {
                     format!("https://{}", p.trim_start_matches("://"))
                 }

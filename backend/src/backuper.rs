@@ -241,7 +241,7 @@ fn create_backup_sync(tz: i32) -> Result<BackupItem, String> {
     log("INFO", format!("Бэкап конфигураций создан: {}", final_path.display()));
 
     Ok(BackupItem {
-        name: name.clone(),
+        name,
         mtime: mtime_string(metadata.modified(), tz),
         size: metadata.len(),
         content,

@@ -139,7 +139,7 @@ async fn password_rejection(
     let attempt = {
         let mut cache = BRUTE_CACHE.lock().unwrap();
         cache.retain(|_, (_, t)| t.elapsed() < Duration::from_secs(LOCKOUT_SECS * 2));
-        let entry = cache.entry(key.clone()).or_insert((0, Instant::now()));
+        let entry = cache.entry(key.clone()).or_insert_with(|| (0, Instant::now()));
         if entry.1.elapsed() > Duration::from_secs(LOCKOUT_SECS) {
             entry.0 = 0;
         }

@@ -108,7 +108,7 @@ fn parse_memory(meminfo: &str, physical: Option<u64>) -> Option<(u64, u64)> {
         line.split_whitespace().nth(1)?.parse().ok()
     };
     let free = field("MemFree")?;
-    let total = physical.filter(|kb| *kb >= free).or(field("MemTotal"))?;
+    let total = physical.filter(|kb| *kb >= free).or_else(|| field("MemTotal"))?;
     let used = total.saturating_sub(free + field("Buffers").unwrap_or(0) + field("Cached").unwrap_or(0));
     Some((used * 1024, total * 1024))
 }

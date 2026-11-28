@@ -239,7 +239,7 @@ fn base_outbounds_content(files: &[ConfFile]) -> Option<String> {
             .as_ref()?
             .as_object()?
             .iter()
-            .all(|(key, value)| key == "outbounds" && value.as_array().is_some_and(|list| list.is_empty()));
+            .all(|(key, value)| key == "outbounds" && value.as_array().is_some_and(std::vec::Vec::is_empty));
         if !is_empty {
             return None;
         }

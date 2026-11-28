@@ -151,7 +151,7 @@ pub async fn fetch_latest_version(
         };
 
         if let Some(r) = rels.into_iter().find(|r| !r.prerelease) {
-            let tag = r.tag_name.clone();
+            let tag = r.tag_name;
             return Some((tag.trim_start_matches('v').to_string(), tag));
         }
     }
@@ -272,7 +272,11 @@ async fn download(
                 if let Some(res) = load(
                     r,
                     tmp_path,
-                    &format!("{}{}", source, if is_proxy { format!(" #{}", i) } else { "".into() }),
+                    &format!(
+                        "{}{}",
+                        source,
+                        if is_proxy { format!(" #{}", i) } else { String::new() }
+                    ),
                 )
                 .await
                 {
@@ -513,7 +517,7 @@ pub async fn post_update(State(state): State<AppState>, Json(req): Json<UpdateRe
         let mut entry: Option<String> = None;
         for i in 0..archive.len() {
             if let Ok(f) = archive.by_index(i) {
-                let base = f.name().rsplit('/').next().unwrap_or(f.name()).to_string();
+                let base = f.name().rsplit('/').next().unwrap_or_else(|| f.name()).to_string();
                 if !f.is_dir() && base.eq_ignore_ascii_case(core) {
                     entry = Some(f.name().to_string());
                     break;
@@ -585,7 +589,7 @@ pub async fn post_update(State(state): State<AppState>, Json(req): Json<UpdateRe
     if run {
         log("INFO", format!("Перезапуск {}...", core_cap));
         if let Err(e) = crate::controller::soft_restart(&req.core).await {
-            return response(false, Some(e.to_string()));
+            return response(false, Some(e));
         }
     }
 

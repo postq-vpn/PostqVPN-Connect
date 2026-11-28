@@ -850,8 +850,8 @@ fn eval_domain(items: &[DomainItem], target: &Target, warn: &mut (dyn FnMut(Stri
                 Ok(false) => {}
                 Err(e) => {
                     let msg = format!("{raw}: {e}");
-                    warn(msg.clone());
-                    unknown.get_or_insert(format!("не удалось проверить {raw}: {e}"));
+                    warn(msg);
+                    unknown.get_or_insert_with(|| format!("не удалось проверить {raw}: {e}"));
                 }
             },
         }
@@ -876,7 +876,7 @@ fn geoip_bucket_lookup<'a>(
             Ok(false) => {}
             Err(e) => {
                 warn(format!("{raw}: {e}"));
-                error.get_or_insert(format!("не удалось проверить {raw}: {e}"));
+                error.get_or_insert_with(|| format!("не удалось проверить {raw}: {e}"));
             }
         }
     }
@@ -1487,7 +1487,7 @@ async fn collect_config_files(dir: &Path) -> Result<ConfigFiles, String> {
             entries.push(entry);
         }
     }
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(tokio::fs::DirEntry::file_name);
 
     let mut files = Vec::new();
     let mut warnings = Vec::new();

@@ -505,7 +505,7 @@ pub fn decode_base64(input: &str) -> Option<Vec<u8>> {
 
 pub fn percent_decode(input: &str) -> String {
     urlencoding::decode(input)
-        .map(|s| s.into_owned())
+        .map(std::borrow::Cow::into_owned)
         .unwrap_or_else(|_| input.to_string())
 }
 
