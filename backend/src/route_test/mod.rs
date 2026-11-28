@@ -362,9 +362,7 @@ where
 }
 
 /// `POST /api/route-test` — проверка списка целей активным ядром.
-pub async fn post_route_test(
-    State(state): State<AppState>, Json(req): Json<RouteTestRequest>,
-) -> Response {
+pub async fn post_route_test(State(state): State<AppState>, Json(req): Json<RouteTestRequest>) -> Response {
     if req.targets.is_empty() {
         return error_response(StatusCode::BAD_REQUEST, "нет целей для проверки".into());
     }

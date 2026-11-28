@@ -53,20 +53,22 @@ pub fn process_log_line(line: String, tz: i32) -> String {
         }
     } else {
         let bytes = out.as_bytes();
-        if bytes.len() > 19 && bytes[4] == b'/' && out.is_char_boundary(19)
-            && let Ok(t) = NaiveDateTime::parse_from_str(&out[..19], "%Y/%m/%d %H:%M:%S") {
-                let rest = &out[19..];
-                let rest_bytes = rest.as_bytes();
-                let trim_micros = rest_bytes.len() >= 10
-                    && rest_bytes[0] == b'.'
-                    && rest_bytes[1..10].iter().all(|b| b.is_ascii_digit());
-                let formatted_ts = (t + offset).format("%Y/%m/%d %H:%M:%S").to_string();
-                out = if trim_micros {
-                    format!("{}{}{}", formatted_ts, &rest[..7], &rest[10..])
-                } else {
-                    format!("{}{}", formatted_ts, rest)
-                };
-            }
+        if bytes.len() > 19
+            && bytes[4] == b'/'
+            && out.is_char_boundary(19)
+            && let Ok(t) = NaiveDateTime::parse_from_str(&out[..19], "%Y/%m/%d %H:%M:%S")
+        {
+            let rest = &out[19..];
+            let rest_bytes = rest.as_bytes();
+            let trim_micros =
+                rest_bytes.len() >= 10 && rest_bytes[0] == b'.' && rest_bytes[1..10].iter().all(|b| b.is_ascii_digit());
+            let formatted_ts = (t + offset).format("%Y/%m/%d %H:%M:%S").to_string();
+            out = if trim_micros {
+                format!("{}{}{}", formatted_ts, &rest[..7], &rest[10..])
+            } else {
+                format!("{}{}", formatted_ts, rest)
+            };
+        }
     }
 
     // Строка уйдёт в браузер как HTML, а в логах бывает чужой текст: ответы и названия от
@@ -109,9 +111,15 @@ mod tests {
         let out = process_log_line("[Error] HTTP 500: <img src=x onerror=alert(1)> a&b".into(), 3);
         assert!(!out.contains("<img"), "{out}");
         assert!(out.contains("&lt;img src=x onerror=alert(1)&gt; a&amp;b"), "{out}");
-        assert!(out.contains(r#"<span class="log-badge log-badge-error" data-filter="ERROR">ERROR</span>"#), "{out}");
+        assert!(
+            out.contains(r#"<span class="log-badge log-badge-error" data-filter="ERROR">ERROR</span>"#),
+            "{out}"
+        );
 
         let colored = process_log_line("\x1b[31mfail\x1b[0m".into(), 3);
-        assert!(colored.contains(r#"<span style="color: #ef4444;">fail</span>"#), "{colored}");
+        assert!(
+            colored.contains(r#"<span style="color: #ef4444;">fail</span>"#),
+            "{colored}"
+        );
     }
 }

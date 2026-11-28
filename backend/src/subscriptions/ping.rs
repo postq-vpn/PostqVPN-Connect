@@ -160,7 +160,11 @@ async fn ping_through_xray(outbounds: &[Value]) -> Result<Vec<Result<u64, String
             use tokio::io::AsyncReadExt;
             _ = tokio::time::timeout(Duration::from_millis(300), err.read_to_string(&mut stderr)).await;
         }
-        let detail = stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("нет ответа");
+        let detail = stderr
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("нет ответа");
         return Err(format!("временный Xray не запустился: {detail}"));
     }
 
@@ -185,7 +189,9 @@ pub(super) async fn check_outbounds(outbounds: &[Value]) -> Result<Vec<Result<u6
 /// Пинг серверов: `{ results: { tag: { ms, error } } }`.
 pub async fn post_ping(Json(req): Json<PingReq>) -> impl IntoResponse {
     if req.servers.len() > MAX_PING_TARGETS {
-        return fail(format!("Слишком много серверов для проверки (максимум {MAX_PING_TARGETS})"));
+        return fail(format!(
+            "Слишком много серверов для проверки (максимум {MAX_PING_TARGETS})"
+        ));
     }
     let _guard = PING_LOCK.lock().await;
 
@@ -217,8 +223,10 @@ pub async fn post_ping(Json(req): Json<PingReq>) -> impl IntoResponse {
             }
         }
     }
-    let tcp_targets: Vec<(String, String, u16)> =
-        via_tcp.iter().map(|t| (t.tag.clone(), t.address.clone(), t.port)).collect();
+    let tcp_targets: Vec<(String, String, u16)> = via_tcp
+        .iter()
+        .map(|t| (t.tag.clone(), t.address.clone(), t.port))
+        .collect();
     let tcp = futures_util::future::join_all(tcp_targets.into_iter().map(|(tag, address, port)| async move {
         let r = tcp_ping(&address, port).await;
         (tag, r)

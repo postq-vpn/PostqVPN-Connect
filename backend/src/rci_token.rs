@@ -31,8 +31,7 @@ static ISSUE_LOCK: Mutex<Option<Instant>> = Mutex::const_new(None);
 /// Прошивка не умеет выпускать токены из консоли.
 static UNSUPPORTED: AtomicBool = AtomicBool::new(false);
 
-static TOKEN_VALUE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#""rci_token"\s*:\s*("[^"]*"|null)"#).unwrap());
+static TOKEN_VALUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""rci_token"\s*:\s*("[^"]*"|null)"#).unwrap());
 
 /// Прошивка не умеет выпускать токены (до KeeneticOS 5.2).
 pub fn unsupported() -> bool {
@@ -48,7 +47,11 @@ pub fn current(state: &AppState) -> Option<String> {
 pub fn load() -> Option<String> {
     let text = std::fs::read_to_string(XKEEN_CONF).ok()?;
     let json: Value = serde_json::from_str(&text).ok()?;
-    json.get("xkeen")?.get("rci_token")?.as_str().map(String::from).filter(|t| !t.is_empty())
+    json.get("xkeen")?
+        .get("rci_token")?
+        .as_str()
+        .map(String::from)
+        .filter(|t| !t.is_empty())
 }
 
 /// id и значение нового токена из ответа `authentication token generate`. Длинное значение консоль
@@ -121,13 +124,18 @@ fn with_token(config: Option<&str>, token: &str) -> Result<String, String> {
         return Ok(format!("{:#}\n", json!({ "xkeen": { "rci_token": token } })));
     };
     if TOKEN_VALUE.is_match(text) {
-        return Ok(TOKEN_VALUE.replace(text, format!(r#""rci_token": {quoted}"#).as_str()).into_owned());
+        return Ok(TOKEN_VALUE
+            .replace(text, format!(r#""rci_token": {quoted}"#).as_str())
+            .into_owned());
     }
     let mut json: Value =
         serde_json::from_str(text).map_err(|_| "в xkeen.json нет места для токена, а сам файл не читается как JSON")?;
     let root = json.as_object_mut().ok_or("xkeen.json — не объект")?;
     let section = root.entry("xkeen").or_insert_with(|| json!({}));
-    section.as_object_mut().ok_or("раздел xkeen в xkeen.json — не объект")?.insert("rci_token".into(), json!(token));
+    section
+        .as_object_mut()
+        .ok_or("раздел xkeen в xkeen.json — не объект")?
+        .insert("rci_token".into(), json!(token));
     Ok(format!("{json:#}\n"))
 }
 
@@ -140,7 +148,9 @@ async fn save(token: &str) -> Result<(), String> {
     }
     // Через временный файл: обрыв питания не оставит xkeen.json пустым
     let tmp = path.with_extension("json.tmp");
-    crate::private_file::write(&tmp, updated).await.map_err(|e| e.to_string())?;
+    crate::private_file::write(&tmp, updated)
+        .await
+        .map_err(|e| e.to_string())?;
     tokio::fs::rename(&tmp, path).await.map_err(|e| e.to_string())
 }
 
@@ -172,7 +182,10 @@ async fn issue() -> Result<String, String> {
     };
     revoke_own(&id).await;
     if let Err(e) = console::run("system configuration save").await {
-        log("WARN", format!("Не удалось сохранить настройки роутера после выпуска токена: {e}"));
+        log(
+            "WARN",
+            format!("Не удалось сохранить настройки роутера после выпуска токена: {e}"),
+        );
     }
     Ok(token)
 }
@@ -202,9 +215,15 @@ pub async fn renew(state: &AppState, rejected: Option<&str>) -> bool {
     match save(&token).await {
         Ok(()) => log(
             "INFO",
-            "Выпущен новый токен доступа к RCI и записан в xkeen.json. XKeen подхватит его при следующем перезапуске".into(),
+            "Выпущен новый токен доступа к RCI и записан в xkeen.json. XKeen подхватит его при следующем перезапуске"
+                .into(),
         ),
-        Err(e) => log("WARN", format!("Выпущен новый токен доступа к RCI, но в xkeen.json не записан ({e}): после перезапуска панель выпустит его снова")),
+        Err(e) => log(
+            "WARN",
+            format!(
+                "Выпущен новый токен доступа к RCI, но в xkeen.json не записан ({e}): после перезапуска панель выпустит его снова"
+            ),
+        ),
     }
     true
 }
@@ -220,7 +239,11 @@ mod tests {
         let out = format!("\n               id: 7\n            value: {TOKEN}\n        user-data: XKeenPQ-UI\n");
         assert_eq!(parse_generated(&out), Some(("7".into(), TOKEN.into())));
         // Длинное значение перенесено на следующие строки
-        let wrapped = format!("id: 3\nvalue: {}\n       {}\nuser-data: XKeenPQ-UI\n", &TOKEN[..20], &TOKEN[20..]);
+        let wrapped = format!(
+            "id: 3\nvalue: {}\n       {}\nuser-data: XKeenPQ-UI\n",
+            &TOKEN[..20],
+            &TOKEN[20..]
+        );
         assert_eq!(parse_generated(&wrapped), Some(("3".into(), TOKEN.into())));
         assert_eq!(parse_generated("id: 1\nvalue: short\n"), None);
         assert_eq!(parse_generated(&format!("value: {TOKEN}!\n")), None);
@@ -238,14 +261,21 @@ mod tests {
     #[test]
     fn writes_token_into_config() {
         let fresh = with_token(None, TOKEN).unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&fresh).unwrap()["xkeen"]["rci_token"], TOKEN);
+        assert_eq!(
+            serde_json::from_str::<Value>(&fresh).unwrap()["xkeen"]["rci_token"],
+            TOKEN
+        );
         assert!(with_token(Some("{\n}\n"), TOKEN).unwrap().contains(TOKEN));
         // Комментарии и остальные настройки остаются как были
         let commented = "{\n  // XKeen\n  \"xkeen\": { \"rci_token\": \"old\", \"killswitch\": \"on\" }\n}\n";
         let updated = with_token(Some(commented), TOKEN).unwrap();
         assert!(updated.contains("// XKeen") && updated.contains("\"killswitch\": \"on\""));
         assert!(updated.contains(&format!("\"rci_token\": \"{TOKEN}\"")) && !updated.contains("old"));
-        assert!(with_token(Some("{ \"xkeen\": { \"rci_token\": null } }"), TOKEN).unwrap().contains(TOKEN));
+        assert!(
+            with_token(Some("{ \"xkeen\": { \"rci_token\": null } }"), TOKEN)
+                .unwrap()
+                .contains(TOKEN)
+        );
         let other = with_token(Some("{ \"xkeen\": { \"killswitch\": \"on\" } }"), TOKEN).unwrap();
         let other: Value = serde_json::from_str(&other).unwrap();
         assert_eq!(other["xkeen"]["killswitch"], "on");

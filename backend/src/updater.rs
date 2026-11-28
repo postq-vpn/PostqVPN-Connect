@@ -115,7 +115,9 @@ async fn fetch_release_assets(client: &reqwest::Client, proxies: &[String], repo
     Vec::new()
 }
 
-pub async fn fetch_latest_version(client: &reqwest::Client, repo: &str, proxies: &[String]) -> Option<(String, String)> {
+pub async fn fetch_latest_version(
+    client: &reqwest::Client, repo: &str, proxies: &[String],
+) -> Option<(String, String)> {
     let url = format!("{}/{}/releases?per_page=10", GITHUB_API, repo);
     let list = std::iter::once(url.clone()).chain(
         proxies
@@ -522,9 +524,10 @@ pub async fn post_update(State(state): State<AppState>, Json(req): Json<UpdateRe
             let mut files: Vec<String> = Vec::new();
             for i in 0..archive.len() {
                 if let Ok(f) = archive.by_index(i)
-                    && !f.is_dir() {
-                        files.push(f.name().to_string());
-                    }
+                    && !f.is_dir()
+                {
+                    files.push(f.name().to_string());
+                }
             }
             if files.len() == 1 {
                 entry = files.into_iter().next();
@@ -649,9 +652,6 @@ mod tests {
             Some("Xray-linux-arm64-v8a.zip")
         );
 
-        assert_eq!(
-            pick_asset(&["Xray-linux-64.zip".to_string()], "aarch64"),
-            None
-        );
+        assert_eq!(pick_asset(&["Xray-linux-64.zip".to_string()], "aarch64"), None);
     }
 }

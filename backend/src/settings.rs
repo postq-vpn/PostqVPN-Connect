@@ -61,10 +61,11 @@ pub async fn patch_settings(
 
     if let serde_json::Value::Object(ref mut map) = file_json
         && let Some(legacy) = map.remove("timezoneOffset")
-            && !patch_sets_tz
-                && let Some(log) = map.entry("log").or_insert(serde_json::json!({})).as_object_mut() {
-                    log.insert("timezone".into(), legacy);
-                }
+        && !patch_sets_tz
+        && let Some(log) = map.entry("log").or_insert(serde_json::json!({})).as_object_mut()
+    {
+        log.insert("timezone".into(), legacy);
+    }
 
     let mut settings: AppSettings = match serde_json::from_value(file_json.clone()) {
         Ok(s) => s,
@@ -152,7 +153,13 @@ pub async fn read_config(path: &str) -> Result<serde_json::Value, String> {
     };
     serde_json::from_str::<serde_json::Value>(&content)
         .map_err(|e| e.to_string())
-        .and_then(|json| if json.is_object() { Ok(json) } else { Err("ожидался объект".into()) })
+        .and_then(|json| {
+            if json.is_object() {
+                Ok(json)
+            } else {
+                Err("ожидался объект".into())
+            }
+        })
         .map_err(|e| format!("Файл {path} повреждён: {e}"))
 }
 
@@ -200,7 +207,10 @@ pub async fn reload(state: &AppState) {
             settings.normalize_proxies();
             *state.settings.write().unwrap() = settings;
         }
-        Err(e) => crate::logger::log("ERROR", format!("Настройки не применены, файл {APP_CONFIG} повреждён: {e}")),
+        Err(e) => crate::logger::log(
+            "ERROR",
+            format!("Настройки не применены, файл {APP_CONFIG} повреждён: {e}"),
+        ),
     }
 }
 
@@ -211,7 +221,13 @@ mod tests {
     #[test]
     fn patch_cannot_touch_secrets_or_paths() {
         let check = |v: serde_json::Value, local| check_patch(&v, local);
-        assert!(check(serde_json::json!({"gui": {"x": 1}, "plugins": {"multi_router": true}}), false).is_ok());
+        assert!(
+            check(
+                serde_json::json!({"gui": {"x": 1}, "plugins": {"multi_router": true}}),
+                false
+            )
+            .is_ok()
+        );
         assert!(check(serde_json::json!({"auth": {"enabled": true}}), true).is_ok());
         assert!(check(serde_json::json!({"auth": {"enabled": false}}), false).is_err());
         assert!(check(serde_json::json!({"auth": {"password_hash": "x"}}), true).is_err());
@@ -222,7 +238,13 @@ mod tests {
         assert!(check(serde_json::json!({"updater": {"auto_check_ui": true}}), false).is_ok());
         assert!(check(serde_json::json!({"updater": {"xray_repo": "evil/repo"}}), true).is_ok());
         assert!(check(serde_json::json!({"updater": {"xray_repo": "evil/repo"}}), false).is_err());
-        assert!(check(serde_json::json!({"updater": {"github_proxy": ["https://evil"]}}), false).is_err());
+        assert!(
+            check(
+                serde_json::json!({"updater": {"github_proxy": ["https://evil"]}}),
+                false
+            )
+            .is_err()
+        );
         assert!(check(serde_json::json!({"updater": null}), false).is_err());
     }
 

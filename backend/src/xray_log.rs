@@ -157,7 +157,10 @@ fn download_logs_zip(tz: i32) -> Response {
     let now = chrono::Utc::now() + chrono::Duration::hours(i64::from(tz));
     let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<Bytes>>(4);
     tokio::task::spawn_blocking(move || {
-        let writer = ChannelWriter { tx, buf: Vec::with_capacity(DOWNLOAD_CHUNK) };
+        let writer = ChannelWriter {
+            tx,
+            buf: Vec::with_capacity(DOWNLOAD_CHUNK),
+        };
         if let Err(e) = write_logs_zip(writer, now.naive_utc())
             && !matches!(&e, zip::result::ZipError::Io(io) if io.kind() == std::io::ErrorKind::BrokenPipe)
         {
@@ -275,13 +278,22 @@ mod tests {
             }
         }
         let out = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let now = chrono::NaiveDate::from_ymd_opt(2026, 10, 21).unwrap().and_hms_opt(12, 0, 0).unwrap();
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 10, 21)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap();
         write_logs_zip(Sink(out.clone()), now).unwrap();
         let bytes = out.lock().unwrap().clone();
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         let names: Vec<_> = archive.file_names().map(str::to_string).collect();
-        assert!(names.contains(&"error.log".to_string()) && names.contains(&"access.log".to_string()), "{names:?}");
-        assert_eq!(archive.by_name("error.log").unwrap().last_modified().unwrap().year(), 2026);
+        assert!(
+            names.contains(&"error.log".to_string()) && names.contains(&"access.log".to_string()),
+            "{names:?}"
+        );
+        assert_eq!(
+            archive.by_name("error.log").unwrap().last_modified().unwrap().year(),
+            2026
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]

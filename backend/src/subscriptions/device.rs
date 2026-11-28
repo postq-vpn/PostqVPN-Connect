@@ -103,13 +103,19 @@ async fn query_serial(state: &AppState) -> Option<String> {
 
 fn parse_mac(raw: &str) -> Option<String> {
     let mac = raw.trim().to_ascii_lowercase();
-    let valid = mac.len() == 17 && mac.split(':').all(|b| b.len() == 2 && b.chars().all(|c| c.is_ascii_hexdigit()));
+    let valid = mac.len() == 17
+        && mac
+            .split(':')
+            .all(|b| b.len() == 2 && b.chars().all(|c| c.is_ascii_hexdigit()));
     (valid && mac != "00:00:00:00:00:00").then_some(mac)
 }
 
 fn sha256_hex(input: &str) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(input.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(input.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Источник ключа: «serial», «mac» или «random».
@@ -162,17 +168,28 @@ async fn router_key(state: &AppState) -> RouterKey {
             let path = std::path::Path::new(ROUTER_KEY_FILE);
             let saved = std::fs::read_to_string(path).ok().and_then(|c| parse_key_file(&c));
             if let Some((key, Some(source))) = &saved {
-                return RouterKey { key: key.clone(), bound: source != "random" };
+                return RouterKey {
+                    key: key.clone(),
+                    bound: source != "random",
+                };
             }
             let serial = query_serial(state).await;
-            let mac = std::fs::read_to_string(ROUTER_MAC_FILE).ok().and_then(|m| parse_mac(&m));
+            let mac = std::fs::read_to_string(ROUTER_MAC_FILE)
+                .ok()
+                .and_then(|m| parse_mac(&m));
             if let Some((key, None)) = saved {
                 // файл из v1.1.19 без источника: ключ тот же, привязка — если железо определяется
-                return RouterKey { key, bound: serial.is_some() || mac.is_some() };
+                return RouterKey {
+                    key,
+                    bound: serial.is_some() || mac.is_some(),
+                };
             }
             let (key, source) = key_from(serial, mac);
             save_key(path, &key, source);
-            RouterKey { key, bound: source != "random" }
+            RouterKey {
+                key,
+                bound: source != "random",
+            }
         })
         .await
         .clone()
@@ -235,12 +252,18 @@ mod hwid_tests {
     #[tokio::test]
     async fn locked_survives_domain_change_and_v1_1_19() {
         let (key, _) = key_from(Some("S0000TEST001".into()), None);
-        _ = ROUTER_KEY.set(RouterKey { key: key.clone(), bound: true });
+        _ = ROUTER_KEY.set(RouterKey {
+            key: key.clone(),
+            bound: true,
+        });
         // один HWID для любых ссылок и доменов
         assert!(is_locked(&derive_hwid(&key), "https://sub.example.com/abc"));
         assert!(is_locked(&derive_hwid(&key), "https://new-domain.example.org/xyz"));
         // подписки v1.1.19 (формула с доменом) тоже считаются привязанными
-        assert!(is_locked(&derive_hwid_v1_1_19(&key, "https://sub.example.com/abc"), "https://sub.example.com/abc"));
+        assert!(is_locked(
+            &derive_hwid_v1_1_19(&key, "https://sub.example.com/abc"),
+            "https://sub.example.com/abc"
+        ));
         // случайный HWID, введённый вручную, — нет
         assert!(!is_locked("A1B2C3D4E5F6", "https://sub.example.com/abc"));
     }
@@ -249,7 +272,10 @@ mod hwid_tests {
     fn key_sources() {
         let mac = parse_mac("50:FF:20:12:34:56\n");
         // серийный номер важнее MAC; один источник — всегда один ключ
-        assert_eq!(key_from(Some("S1".into()), mac.clone()), key_from(Some("S1".into()), None));
+        assert_eq!(
+            key_from(Some("S1".into()), mac.clone()),
+            key_from(Some("S1".into()), None)
+        );
         assert_eq!(key_from(None, mac.clone()), key_from(None, mac.clone()));
         assert_eq!(key_from(None, mac.clone()).1, "mac");
         assert_ne!(key_from(Some("S1".into()), None).0, key_from(None, mac).0);
@@ -259,14 +285,25 @@ mod hwid_tests {
         assert!(valid_key(&random));
         assert_ne!(random, key_from(None, None).0);
         // в ключе нет исходного серийного номера
-        assert!(!key_from(Some("S2547TEST01".into()), None).0.to_uppercase().contains("S2547TEST01"));
+        assert!(
+            !key_from(Some("S2547TEST01".into()), None)
+                .0
+                .to_uppercase()
+                .contains("S2547TEST01")
+        );
     }
 
     #[test]
     fn key_file_formats() {
         let key = "a".repeat(64);
-        assert_eq!(parse_key_file(&format!("serial {key}\n")), Some((key.clone(), Some("serial".into()))));
-        assert_eq!(parse_key_file(&format!("random {key}")), Some((key.clone(), Some("random".into()))));
+        assert_eq!(
+            parse_key_file(&format!("serial {key}\n")),
+            Some((key.clone(), Some("serial".into())))
+        );
+        assert_eq!(
+            parse_key_file(&format!("random {key}")),
+            Some((key.clone(), Some("random".into())))
+        );
         // формат v1.1.19: только ключ
         assert_eq!(parse_key_file(&format!("{key}\n")), Some((key.clone(), None)));
         assert_eq!(parse_key_file("мусор"), None);
@@ -291,7 +328,10 @@ mod hwid_tests {
 
     #[test]
     fn parsing() {
-        assert_eq!(parse_serial(&json!({ "serial": " s2547test01 " })).as_deref(), Some("S2547TEST01"));
+        assert_eq!(
+            parse_serial(&json!({ "serial": " s2547test01 " })).as_deref(),
+            Some("S2547TEST01")
+        );
         assert!(parse_serial(&json!({ "serial": "" })).is_none());
         assert!(parse_serial(&json!({ "serial": "***" })).is_none());
         assert!(parse_serial(&json!({})).is_none());

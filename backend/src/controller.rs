@@ -44,10 +44,9 @@ pub fn find_init_file(log_enabled: bool) -> Option<String> {
             .map(String::from)
     });
 
-    if log_enabled
-        && let Some(p) = &final_path {
-            println!("{} [INFO] Defined initd_file ({}): {}", crate::logger::ts(), source, p);
-        }
+    if log_enabled && let Some(p) = &final_path {
+        println!("{} [INFO] Defined initd_file ({}): {}", crate::logger::ts(), source, p);
+    }
 
     final_path
 }
@@ -73,9 +72,10 @@ pub fn migrate_init_to_xray(path: &str) {
 
 async fn resolve_init_file(state: &AppState) -> Result<String, String> {
     if let Some(path) = state.init_file.read().unwrap().clone()
-        && Path::new(&path).exists() {
-            return Ok(path);
-        }
+        && Path::new(&path).exists()
+    {
+        return Ok(path);
+    }
     let new_path = tokio::task::spawn_blocking(|| find_init_file(false))
         .await
         .map_err(|e| e.to_string())?
@@ -191,10 +191,7 @@ pub async fn get_control() -> impl IntoResponse {
 async fn check_core_config() -> Result<(), String> {
     fs::create_dir_all(XRAY_CONF_DIR).await.ok();
     let has_json = std::fs::read_dir(XRAY_CONF_DIR)
-        .map(|dir| {
-            dir.flatten()
-                .any(|e| e.path().extension().is_some_and(|x| x == "json"))
-        })
+        .map(|dir| dir.flatten().any(|e| e.path().extension().is_some_and(|x| x == "json")))
         .unwrap_or(false);
     if !has_json {
         return Err("Не найдены конфигурационные файлы. Настройте их в /opt/etc/xray/configs перед запуском".into());
@@ -230,14 +227,15 @@ pub async fn post_control(State(state): State<AppState>, Json(req): Json<Control
             };
 
             if (a == "start" || a == "hardRestart")
-                && let Err(e) = check_core_config().await {
-                    log("ERROR", e);
-                    return Json(ApiResponse {
-                        success: false,
-                        error: Some("Не удалось запустить Xray".into()),
-                        data: None,
-                    });
-                }
+                && let Err(e) = check_core_config().await
+            {
+                log("ERROR", e);
+                return Json(ApiResponse {
+                    success: false,
+                    error: Some("Не удалось запустить Xray".into()),
+                    data: None,
+                });
+            }
 
             let args: &[&str] = match a {
                 "start" => &["start", "on"],

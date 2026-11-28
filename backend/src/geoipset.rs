@@ -124,7 +124,12 @@ fn clean_output(raw: &[u8]) -> String {
             c => clean.push(c),
         }
     }
-    clean.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+    clean
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Последние строки вывода — для сообщения об ошибке в интерфейсе.
@@ -153,7 +158,11 @@ pub async fn post_geoipset(Json(req): Json<GeoIpSetRequest>) -> Json<Value> {
         Err(e) => Some(e.clone()),
         // Код возврата XKeen не отражает неудачную загрузку списков — проверяем по файлам
         Ok(_) if now != req.enabled => {
-            let what = if req.enabled { "загрузить" } else { "удалить" };
+            let what = if req.enabled {
+                "загрузить"
+            } else {
+                "удалить"
+            };
             let mut message = format!("Не удалось {what} списки IP-подсетей России");
             if let Ok(output) = &result
                 && !output.is_empty()
@@ -169,7 +178,14 @@ pub async fn post_geoipset(Json(req): Json<GeoIpSetRequest>) -> Json<Value> {
         Some(e) => log("ERROR", format!("GeoIPSET: {e}")),
         None => log(
             "INFO",
-            format!("Российские IP-подсети {} проксирования", if now { "исключены из" } else { "возвращены в" }),
+            format!(
+                "Российские IP-подсети {} проксирования",
+                if now {
+                    "исключены из"
+                } else {
+                    "возвращены в"
+                }
+            ),
         ),
     }
     Json(json!({ "success": error.is_none(), "error": error, "enabled": now }))
@@ -192,8 +208,13 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("geoipset-answer-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let out = dir.join("out");
-        let bin = script(&dir, &format!("read -r choice; echo \"$1 $choice\" > {}", out.display()));
-        let output = run_command(&bin, "-dgips", "1\n", Duration::from_secs(5)).await.unwrap();
+        let bin = script(
+            &dir,
+            &format!("read -r choice; echo \"$1 $choice\" > {}", out.display()),
+        );
+        let output = run_command(&bin, "-dgips", "1\n", Duration::from_secs(5))
+            .await
+            .unwrap();
         assert_eq!(std::fs::read_to_string(&out).unwrap().trim(), "-dgips 1");
         assert_eq!(output, "");
         _ = std::fs::remove_dir_all(&dir);
@@ -205,13 +226,19 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bin = script(&dir, "sh -c 'sleep 30' \"$0\" & wait");
         let started = std::time::Instant::now();
-        let err = run_command(&bin, "-gips", "", Duration::from_millis(300)).await.unwrap_err();
+        let err = run_command(&bin, "-gips", "", Duration::from_millis(300))
+            .await
+            .unwrap_err();
         assert!(err.contains("превышено время ожидания"), "{err}");
         assert!(started.elapsed() < Duration::from_secs(5));
         // Дочерние процессы скрипта тоже завершены
         std::thread::sleep(Duration::from_millis(100));
         let left = std::process::Command::new("pgrep").args(["-f", &bin]).output().unwrap();
-        assert!(left.stdout.is_empty(), "остались процессы: {}", String::from_utf8_lossy(&left.stdout));
+        assert!(
+            left.stdout.is_empty(),
+            "остались процессы: {}",
+            String::from_utf8_lossy(&left.stdout)
+        );
         _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -237,6 +264,10 @@ mod tests {
 
     #[tokio::test]
     async fn missing_binary_is_error() {
-        assert!(run_command("/nonexistent/xkeen", "-gips", "", Duration::from_secs(1)).await.is_err());
+        assert!(
+            run_command("/nonexistent/xkeen", "-gips", "", Duration::from_secs(1))
+                .await
+                .is_err()
+        );
     }
 }

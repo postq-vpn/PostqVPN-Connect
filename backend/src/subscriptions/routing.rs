@@ -165,7 +165,11 @@ const BASE_OUTBOUNDS_FILE: &str = "04_outbounds.json";
 
 /// Шаблон routing по умолчанию с правилами, направленными на `target`.
 pub fn default_routing(target: &str) -> String {
-    replace_rule_tags(DEFAULT_ROUTING, &HashSet::from([DEFAULT_ROUTING_TAG.to_string()]), target)
+    replace_rule_tags(
+        DEFAULT_ROUTING,
+        &HashSet::from([DEFAULT_ROUTING_TAG.to_string()]),
+        target,
+    )
 }
 
 /// Geo-файлы, на которые ссылается шаблон (`ext:<файл>:<тег>`).
@@ -257,7 +261,10 @@ async fn write_base_outbounds(dir: &std::path::Path, files: &[ConfFile]) -> Resu
     tokio::fs::rename(&tmp, &path)
         .await
         .map_err(|e| format!("ошибка записи {}: {}", path.display(), e))?;
-    log("INFO", format!("Маршрутизация: добавлены direct и block в {}", path.display()));
+    log(
+        "INFO",
+        format!("Маршрутизация: добавлены direct и block в {}", path.display()),
+    );
     Ok(true)
 }
 
@@ -267,7 +274,10 @@ async fn write_base_outbounds(dir: &std::path::Path, files: &[ConfFile]) -> Resu
 pub async fn ensure_default(target: &str) -> Result<DefaultRouting, String> {
     let files = read_conf_files().await;
     if files.iter().any(|f| f.json.is_none()) {
-        log("WARN", "Маршрутизация по умолчанию не создана: есть конфиг с ошибкой".into());
+        log(
+            "WARN",
+            "Маршрутизация по умолчанию не создана: есть конфиг с ошибкой".into(),
+        );
         return Ok(DefaultRouting::Kept);
     }
     let is_default_file = |f: &ConfFile| f.path.file_name().is_some_and(|n| n == DEFAULT_ROUTING_FILE);
@@ -295,7 +305,11 @@ pub async fn ensure_default(target: &str) -> Result<DefaultRouting, String> {
     if !missing.is_empty() {
         log(
             "WARN",
-            format!("Маршрутизация по умолчанию не создана: нет {} ({})", missing.join(", "), XRAY_ASSET_DIR),
+            format!(
+                "Маршрутизация по умолчанию не создана: нет {} ({})",
+                missing.join(", "),
+                XRAY_ASSET_DIR
+            ),
         );
         return Ok(DefaultRouting::Missing(missing));
     }
@@ -316,7 +330,11 @@ pub async fn ensure_default(target: &str) -> Result<DefaultRouting, String> {
         .map_err(|e| format!("ошибка записи {}: {}", path.display(), e))?;
     log(
         "INFO",
-        format!("Маршрутизация: создан {} по умолчанию для подписки «{}»", path.display(), target),
+        format!(
+            "Маршрутизация: создан {} по умолчанию для подписки «{}»",
+            path.display(),
+            target
+        ),
     );
     Ok(DefaultRouting::Created)
 }
@@ -326,7 +344,9 @@ pub async fn ensure_default(target: &str) -> Result<DefaultRouting, String> {
 fn rename_in_text(text: &str, old: &str, new: &str) -> String {
     let exact = Regex::new(&format!(r#""{}(--[^"]*)?""#, regex_lite::escape(old))).unwrap();
     exact
-        .replace_all(text, |caps: &regex_lite::Captures| format!("\"{new}{}\"", caps.get(1).map_or("", |m| m.as_str())))
+        .replace_all(text, |caps: &regex_lite::Captures| {
+            format!("\"{new}{}\"", caps.get(1).map_or("", |m| m.as_str()))
+        })
         .into_owned()
 }
 
@@ -343,7 +363,13 @@ pub async fn rename_tag(old: &str, new: &str) -> Result<(), String> {
         tokio::fs::rename(&tmp, &file.path)
             .await
             .map_err(|e| format!("ошибка записи {}: {}", file.path.display(), e))?;
-        log("INFO", format!("Маршрутизация: тег «{old}» заменён на «{new}» ({})", file.path.display()));
+        log(
+            "INFO",
+            format!(
+                "Маршрутизация: тег «{old}» заменён на «{new}» ({})",
+                file.path.display()
+            ),
+        );
     }
     Ok(())
 }
@@ -423,7 +449,11 @@ mod tests {
             text: String::new(),
             json: Some(json!({ "outbounds": [{ "tag": "direct" }, { "tag": "block" }] })),
         };
-        assert!(missing_requirements(&[with_outbounds]).iter().all(|m| !m.starts_with("outbound")));
+        assert!(
+            missing_requirements(&[with_outbounds])
+                .iter()
+                .all(|m| !m.starts_with("outbound"))
+        );
     }
 
     /// Файл, который XKeen 2.1 кладёт при установке: только комментарий.
@@ -461,7 +491,11 @@ mod tests {
     #[tokio::test]
     async fn creates_absent_outbounds_file_with_absent_tags_only() {
         let dir = test_dir("base-absent");
-        std::fs::write(dir.join("04_custom.json"), r#"{"outbounds":[{"tag":"direct","protocol":"freedom"}]}"#).unwrap();
+        std::fs::write(
+            dir.join("04_custom.json"),
+            r#"{"outbounds":[{"tag":"direct","protocol":"freedom"}]}"#,
+        )
+        .unwrap();
         let files = read_conf_files_in(&dir).await;
 
         assert!(write_base_outbounds(&dir, &files).await.unwrap());
@@ -469,7 +503,10 @@ mod tests {
         let written = std::fs::read_to_string(dir.join(BASE_OUTBOUNDS_FILE)).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         let written: Value = serde_json::from_str(&written).unwrap();
-        assert_eq!(written, json!({ "outbounds": [{ "tag": "block", "protocol": "blackhole" }] }));
+        assert_eq!(
+            written,
+            json!({ "outbounds": [{ "tag": "block", "protocol": "blackhole" }] })
+        );
     }
 
     #[tokio::test]
@@ -490,7 +527,11 @@ mod tests {
     #[tokio::test]
     async fn nothing_to_write_when_tags_exist() {
         let dir = test_dir("base-complete");
-        std::fs::write(dir.join(BASE_OUTBOUNDS_FILE), r#"{"outbounds":[{"tag":"direct"},{"tag":"block"}]}"#).unwrap();
+        std::fs::write(
+            dir.join(BASE_OUTBOUNDS_FILE),
+            r#"{"outbounds":[{"tag":"direct"},{"tag":"block"}]}"#,
+        )
+        .unwrap();
         let files = read_conf_files_in(&dir).await;
         let written = write_base_outbounds(&dir, &files).await.unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
@@ -508,8 +549,16 @@ mod tests {
             .iter()
             .map(|r| r["outboundTag"].as_str().unwrap())
             .collect();
-        assert_eq!(tags, ["block", "direct", "moi_vpn", "direct", "direct", "moi_vpn", "direct", "moi_vpn", "direct"]);
-        assert_eq!(default_routing_assets(), ["geosite_v2fly.dat", "zkeen.dat", "zkeenip.dat"]);
+        assert_eq!(
+            tags,
+            [
+                "block", "direct", "moi_vpn", "direct", "direct", "moi_vpn", "direct", "moi_vpn", "direct"
+            ]
+        );
+        assert_eq!(
+            default_routing_assets(),
+            ["geosite_v2fly.dat", "zkeen.dat", "zkeenip.dat"]
+        );
     }
 
     #[test]

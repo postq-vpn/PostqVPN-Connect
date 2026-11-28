@@ -12,8 +12,8 @@ use crate::rci;
 use crate::types::AppState;
 use axum::extract::State;
 use axum::response::Json;
-use serde::Deserialize;
 use regex_lite::Regex;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 use tokio::sync::Mutex;
@@ -34,7 +34,9 @@ fn number(value: &Value, key: &str) -> Option<u64> {
 /// Понятное имя сегмента: описание («Основная»), имя («Home») или id («Bridge0»).
 fn segment_title(host: &Value) -> Option<&str> {
     let interface = host.get("interface")?;
-    text(interface, "description").or_else(|| text(interface, "name")).or_else(|| host_segment(host))
+    text(interface, "description")
+        .or_else(|| text(interface, "name"))
+        .or_else(|| host_segment(host))
 }
 
 /// Имя, которое роутер даёт устройству сам: «<имя или MAC> - <сегмент> - 2026-11-06 12:48».
@@ -45,16 +47,24 @@ static AUTO_NAME_TAIL: LazyLock<Regex> =
 /// имени — не имя: тогда `None`, и панель пишет «Без имени».
 fn display_name(host: &Value) -> Option<String> {
     let given = text(host, "name").map(|n| AUTO_NAME_TAIL.replace(n, "").trim().to_string());
-    [given.as_deref(), text(host, "hostname"), host.get("ssdp").and_then(|s| text(s, "name"))]
-        .into_iter()
-        .flatten()
-        .find(|n| !n.is_empty() && !valid_mac(&n.to_ascii_lowercase()))
-        .map(String::from)
+    [
+        given.as_deref(),
+        text(host, "hostname"),
+        host.get("ssdp").and_then(|s| text(s, "name")),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|n| !n.is_empty() && !valid_mac(&n.to_ascii_lowercase()))
+    .map(String::from)
 }
 
 /// Описание политики («xkeen») или её имя, если описания нет.
 fn policy_title(policies: &Value, name: &str) -> String {
-    policies.get(name).and_then(|p| text(p, "description")).unwrap_or(name).to_string()
+    policies
+        .get(name)
+        .and_then(|p| text(p, "description"))
+        .unwrap_or(name)
+        .to_string()
 }
 
 /// Устройства из `show ip hotspot` с отметкой, идут ли они через VPN.
@@ -112,7 +122,10 @@ pub async fn get_devices(State(state): State<AppState>) -> Json<Value> {
 /// MAC в виде `aa:bb:cc:dd:ee:ff` — он подставляется в команду роутера.
 fn valid_mac(mac: &str) -> bool {
     let parts: Vec<&str> = mac.split(':').collect();
-    parts.len() == 6 && parts.iter().all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit()))
+    parts.len() == 6
+        && parts
+            .iter()
+            .all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
 #[derive(Deserialize)]
@@ -134,7 +147,10 @@ async fn change_vpn(state: &AppState, macs: &[String], enabled: bool) -> Result<
     // Устройство из сегмента, который целиком идёт через VPN, своей привязкой не исключить
     let (hosts, hotspot) = match enabled {
         true => (Value::Null, Value::Null),
-        false => (rci::get(state, "show/ip/hotspot").await?, rci::get(state, "ip/hotspot").await?),
+        false => (
+            rci::get(state, "show/ip/hotspot").await?,
+            rci::get(state, "ip/hotspot").await?,
+        ),
     };
     let mut failed = Vec::new();
     for mac in macs {
@@ -176,7 +192,11 @@ pub async fn post_device_vpn(State(state): State<AppState>, Json(change): Json<V
         Err(e) => return Json(json!({ "success": false, "error": e })),
     };
     let changed = macs.len() - failed.len();
-    let action = if change.enabled { "через VPN" } else { "мимо VPN" };
+    let action = if change.enabled {
+        "через VPN"
+    } else {
+        "мимо VPN"
+    };
     if changed > 0 {
         log("INFO", format!("Устройств переведено {action}: {changed}"));
     }
@@ -191,7 +211,10 @@ pub async fn post_device_vpn(State(state): State<AppState>, Json(change): Json<V
     if let Some(e) = &save_error {
         log("ERROR", format!("Не удалось сохранить настройки роутера: {e}"));
     }
-    let failed: Vec<Value> = failed.into_iter().map(|(mac, error)| json!({ "mac": mac, "error": error })).collect();
+    let failed: Vec<Value> = failed
+        .into_iter()
+        .map(|(mac, error)| json!({ "mac": mac, "error": error }))
+        .collect();
     Json(json!({ "success": true, "changed": changed, "failed": failed, "save_error": save_error }))
 }
 
@@ -217,7 +240,9 @@ pub async fn post_device_name(State(state): State<AppState>, Json(change): Json<
         return Json(json!({ "success": false, "error": "Неверный MAC-адрес" }));
     }
     if !valid_name(name) {
-        return Json(json!({ "success": false, "error": "Имя — от 1 до 64 символов, без кавычек и обратной косой черты" }));
+        return Json(
+            json!({ "success": false, "error": "Имя — от 1 до 64 символов, без кавычек и обратной косой черты" }),
+        );
     }
     let _guard = CHANGE_LOCK.lock().await;
     if let Err(e) = rci::command(&state, &format!("known host \"{name}\" {mac}")).await {
@@ -254,25 +279,47 @@ mod tests {
         let list = devices(&hosts, &hotspot, &policies, Some("Policy0"));
         assert_eq!(list.len(), 4);
         assert_eq!(list[0]["mac"], "aa:00:00:00:00:01");
-        assert_eq!((list[0]["vpn"].as_bool(), list[0]["segment_vpn"].as_bool()), (Some(true), Some(false)));
+        assert_eq!(
+            (list[0]["vpn"].as_bool(), list[0]["segment_vpn"].as_bool()),
+            (Some(true), Some(false))
+        );
         assert_eq!(list[1]["vpn"], false);
-        assert_eq!((list[2]["vpn"].as_bool(), list[2]["segment_vpn"].as_bool()), (Some(true), Some(true)));
+        assert_eq!(
+            (list[2]["vpn"].as_bool(), list[2]["segment_vpn"].as_bool()),
+            (Some(true), Some(true))
+        );
         // Своя политика важнее политики сегмента
         assert_eq!(list[3]["vpn"], false);
         assert_eq!(list[3]["other_policy"], "Игры");
         assert_eq!(list[0]["segment"], "Основная");
         assert_eq!(list[0]["name"], "phone");
         // Без политики xkeen через VPN не идёт никто
-        assert!(devices(&hosts, &hotspot, &policies, None).iter().all(|d| d["vpn"] == false));
+        assert!(
+            devices(&hosts, &hotspot, &policies, None)
+                .iter()
+                .all(|d| d["vpn"] == false)
+        );
     }
 
     #[test]
     fn cleans_router_given_names() {
         let named = |name: &str, hostname: &str| json!({ "name": name, "hostname": hostname });
-        assert_eq!(display_name(&named("postQ-Cloud - Home network - 2026-11-06 12:36", "")).as_deref(), Some("postQ-Cloud"));
-        assert_eq!(display_name(&named("3c:0b:4f:15:cc:16 - Основная - 2026-11-06 12:48", "iPhone")).as_deref(), Some("iPhone"));
-        assert_eq!(display_name(&named("3c:0b:4f:15:cc:16 - Основная - 2026-11-06 12:48", "")), None);
-        assert_eq!(display_name(&named("Телевизор", "android-1")).as_deref(), Some("Телевизор"));
+        assert_eq!(
+            display_name(&named("postQ-Cloud - Home network - 2026-11-06 12:36", "")).as_deref(),
+            Some("postQ-Cloud")
+        );
+        assert_eq!(
+            display_name(&named("3c:0b:4f:15:cc:16 - Основная - 2026-11-06 12:48", "iPhone")).as_deref(),
+            Some("iPhone")
+        );
+        assert_eq!(
+            display_name(&named("3c:0b:4f:15:cc:16 - Основная - 2026-11-06 12:48", "")),
+            None
+        );
+        assert_eq!(
+            display_name(&named("Телевизор", "android-1")).as_deref(),
+            Some("Телевизор")
+        );
         let nas = json!({ "name": "", "ssdp": { "name": "NAS (DS423+)" } });
         assert_eq!(display_name(&nas).as_deref(), Some("NAS (DS423+)"));
     }

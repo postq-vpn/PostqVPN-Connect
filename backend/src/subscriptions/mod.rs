@@ -294,7 +294,9 @@ async fn store_problem(path: &str) -> Option<String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
         Err(e) => e.to_string(),
     };
-    Some(format!("Файл подписок {path} не читается ({problem}): восстановите его из бэкапа или удалите"))
+    Some(format!(
+        "Файл подписок {path} не читается ({problem}): восстановите его из бэкапа или удалите"
+    ))
 }
 
 async fn save_store(store: &Store) -> Result<(), String> {
@@ -462,9 +464,10 @@ async fn fetch_subscription(state: &AppState, sub: &Subscription) -> Result<Fetc
 fn without_url(e: &reqwest::Error) -> String {
     let mut msg = e.to_string();
     if let Some(start) = msg.find(" for url (")
-        && let Some(end) = msg[start..].find(')') {
-            msg.replace_range(start..start + end + 1, "");
-        }
+        && let Some(end) = msg[start..].find(')')
+    {
+        msg.replace_range(start..start + end + 1, "");
+    }
     let mut source = std::error::Error::source(e);
     let mut root = None;
     while let Some(s) = source {
@@ -500,8 +503,7 @@ fn build_outbounds(sub: &Subscription, proxies: Vec<parser::ParsedProxy>) -> Res
 
 /// Outbounds и исходные имена серверов (см. `Subscription::server_names`).
 fn build_outbounds_named(
-    sub: &Subscription,
-    proxies: Vec<parser::ParsedProxy>,
+    sub: &Subscription, proxies: Vec<parser::ParsedProxy>,
 ) -> Result<(Vec<Value>, BTreeMap<String, String>), String> {
     let compile = |re: &str| {
         (!re.is_empty())
@@ -665,7 +667,10 @@ impl Subscription {
 async fn rename_subscription(sub: &mut Subscription, new_tag: &str) -> Result<(), String> {
     let old = sub.tag.clone();
     let (old_prefix, new_prefix) = (format!("{old}--"), format!("{new_tag}--"));
-    let move_tag = |t: &str| t.strip_prefix(&old_prefix).map_or_else(|| t.to_string(), |rest| format!("{new_prefix}{rest}"));
+    let move_tag = |t: &str| {
+        t.strip_prefix(&old_prefix)
+            .map_or_else(|| t.to_string(), |rest| format!("{new_prefix}{rest}"))
+    };
     retag(&mut sub.cached_outbounds, &old, new_tag);
     sub.disabled_servers = sub.disabled_servers.iter().map(|t| move_tag(t)).collect();
     sub.auto_disabled = sub.auto_disabled.iter().map(|t| move_tag(t)).collect();
@@ -678,7 +683,13 @@ async fn rename_subscription(sub: &mut Subscription, new_tag: &str) -> Result<()
         _ = tokio::fs::remove_file(path).await;
     }
     routing::rename_tag(&old, new_tag).await?;
-    log("INFO", format!("Подписка «{old}» переименована в «{new_tag}» по названию «{}»", sub.title));
+    log(
+        "INFO",
+        format!(
+            "Подписка «{old}» переименована в «{new_tag}» по названию «{}»",
+            sub.title
+        ),
+    );
     Ok(())
 }
 
@@ -800,16 +811,17 @@ async fn finish_change(store: &mut Store, mut changed: bool) -> Option<String> {
         return Some(problem);
     }
     if !store.subscriptions.iter().any(|s| s.proxy)
-        && let Some(first) = store.subscriptions.first_mut() {
-            first.proxy = true;
-            log(
-                "INFO",
-                format!("Подписка «{}» назначена для проксируемого трафика", first.tag),
-            );
-            if let Err(e) = save_store(store).await {
-                log("ERROR", format!("Ошибка записи {}: {}", SUBSCRIPTIONS_FILE, e));
-            }
+        && let Some(first) = store.subscriptions.first_mut()
+    {
+        first.proxy = true;
+        log(
+            "INFO",
+            format!("Подписка «{}» назначена для проксируемого трафика", first.tag),
+        );
+        if let Err(e) = save_store(store).await {
+            log("ERROR", format!("Ошибка записи {}: {}", SUBSCRIPTIONS_FILE, e));
         }
+    }
     // Сначала балансировщики удалённых подписок возвращаются на outbound, чтобы routing::sync
     // перевёл их правила на подписку «Для прокси»; после — балансировщик ставится и на них.
     changed |= sync_balancers(store).await;
@@ -820,11 +832,7 @@ async fn finish_change(store: &mut Store, mut changed: bool) -> Option<String> {
         }
     }
     changed |= sync_balancers(store).await;
-    if changed {
-        restart_xray_if_running().await
-    } else {
-        None
-    }
+    if changed { restart_xray_if_running().await } else { None }
 }
 
 async fn sync_balancers(store: &Store) -> bool {
@@ -991,14 +999,18 @@ pub async fn get_subscriptions(State(state): State<AppState>) -> impl IntoRespon
 async fn taken_tags(store: &Store) -> HashSet<String> {
     let mut taken: HashSet<String> = store.subscriptions.iter().map(|s| s.tag.clone()).collect();
     let conf_files = routing::read_conf_files().await;
-    taken.extend(routing::outbound_tags(&conf_files).into_iter().map(|(tag, _)| tag.to_string()));
+    taken.extend(
+        routing::outbound_tags(&conf_files)
+            .into_iter()
+            .map(|(tag, _)| tag.to_string()),
+    );
     if let Ok(mut dir) = tokio::fs::read_dir(XRAY_CONF_DIR).await {
         while let Ok(Some(entry)) = dir.next_entry().await {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if let Some(tag) = name
-                .strip_suffix(".json")
-                .and_then(|n| n.strip_prefix("04_outbounds_sub.").or_else(|| n.strip_prefix("04_outbounds.")))
-            {
+            if let Some(tag) = name.strip_suffix(".json").and_then(|n| {
+                n.strip_prefix("04_outbounds_sub.")
+                    .or_else(|| n.strip_prefix("04_outbounds."))
+            }) {
                 taken.insert(tag.to_string());
             }
         }
@@ -1046,7 +1058,10 @@ pub async fn post_preview(State(state): State<AppState>, Json(req): Json<Preview
             if auto_tag && suggested_tag != sub.tag {
                 retag(&mut fetched.outbounds, &sub.tag, &suggested_tag);
                 let (old, new) = (format!("{}--", sub.tag), format!("{suggested_tag}--"));
-                let move_tag = |t: &str| t.strip_prefix(&old).map_or_else(|| t.to_string(), |rest| format!("{new}{rest}"));
+                let move_tag = |t: &str| {
+                    t.strip_prefix(&old)
+                        .map_or_else(|| t.to_string(), |rest| format!("{new}{rest}"))
+                };
                 sub.disabled_servers = sub.disabled_servers.iter().map(|t| move_tag(t)).collect();
                 sub.primary = move_tag(&sub.primary);
                 sub.tag = suggested_tag.clone();
@@ -1172,7 +1187,11 @@ pub async fn patch_subscription(State(state): State<AppState>, Json(mut sub): Js
     sub.keep_status(existing);
     let result = refresh(&state, &mut sub).await;
     *existing = sub.clone();
-    let index = store.subscriptions.iter().position(|s| s.tag == sub.tag).unwrap_or_default();
+    let index = store
+        .subscriptions
+        .iter()
+        .position(|s| s.tag == sub.tag)
+        .unwrap_or_default();
     let renamed = sync_auto_tags(&mut store).await;
     if let Err(e) = save_store(&store).await {
         return fail(e);
@@ -1431,8 +1450,12 @@ mod tests {
 
     #[test]
     fn server_names_keep_flags() {
-        let mut sub = Subscription { tag: "s".into(), ..Default::default() };
-        let (out, names) = build_outbounds_named(&sub, vec![proxy("🇳🇱  Нидерланды Ai"), proxy("🇳🇱 Нидерланды Ai")]).unwrap();
+        let mut sub = Subscription {
+            tag: "s".into(),
+            ..Default::default()
+        };
+        let (out, names) =
+            build_outbounds_named(&sub, vec![proxy("🇳🇱  Нидерланды Ai"), proxy("🇳🇱 Нидерланды Ai")]).unwrap();
         assert_eq!(out[0]["tag"], "s--Нидерланды Ai");
         assert_eq!(names["Нидерланды Ai"], "🇳🇱 Нидерланды Ai");
         assert_eq!(names["Нидерланды Ai--2"], "🇳🇱 Нидерланды Ai");
@@ -1445,8 +1468,17 @@ mod tests {
 
     #[test]
     fn auto_servers_dropped() {
-        let sub = Subscription { tag: "s".into(), ..Default::default() };
-        let proxies = vec![proxy("NL"), proxy("⚡ Авто-выбор"), proxy("Auto (best)"), proxy("⬇️ Тестовые серверы ⬇️"), proxy("DE")];
+        let sub = Subscription {
+            tag: "s".into(),
+            ..Default::default()
+        };
+        let proxies = vec![
+            proxy("NL"),
+            proxy("⚡ Авто-выбор"),
+            proxy("Auto (best)"),
+            proxy("⬇️ Тестовые серверы ⬇️"),
+            proxy("DE"),
+        ];
         let out = build_outbounds(&sub, proxies).unwrap();
         let tags: Vec<_> = out.iter().map(|o| o["tag"].as_str().unwrap()).collect();
         assert_eq!(tags, ["s--NL", "s--DE"]);

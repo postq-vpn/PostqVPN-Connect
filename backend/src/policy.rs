@@ -48,7 +48,10 @@ fn xkeen_policy(policies: &Value) -> Option<&Value> {
 /// Имя политики XKeen в роутере (`Policy0`…).
 pub(crate) fn xkeen_policy_name(policies: &Value) -> Option<String> {
     let found = xkeen_policy(policies)?;
-    policies.as_object()?.iter().find_map(|(name, policy)| std::ptr::eq(policy, found).then(|| name.clone()))
+    policies
+        .as_object()?
+        .iter()
+        .find_map(|(name, policy)| std::ptr::eq(policy, found).then(|| name.clone()))
 }
 
 fn router_mark(policies: &Value) -> Option<String> {
@@ -156,7 +159,9 @@ async fn ensure_policy(state: &AppState) -> Result<Option<String>, String> {
     }
     let hotspot = rci::get(state, "ip/hotspot").await?;
     if let Some(other) = segment_policy(&hotspot, HOME_SEGMENT) {
-        return Err(format!("На основной сети уже стоит другая политика ({other}), панель её не меняет"));
+        return Err(format!(
+            "На основной сети уже стоит другая политика ({other}), панель её не меняет"
+        ));
     }
     let interfaces = rci::get(state, "show/interface").await?;
     if interfaces.get(HOME_SEGMENT).is_none() {
@@ -172,7 +177,10 @@ async fn ensure_policy(state: &AppState) -> Result<Option<String>, String> {
         log("ERROR", format!("Политика xkeen не создана: {error}"));
         return Err(format!("Не удалось создать политику: {error}"));
     }
-    log("INFO", format!("Создана политика xkeen ({name}) для основной сети через {connection}"));
+    log(
+        "INFO",
+        format!("Создана политика xkeen ({name}) для основной сети через {connection}"),
+    );
     Ok(Some(name))
 }
 
@@ -239,13 +247,19 @@ mod tests {
         assert!(!mark_outdated("policy_mark='0xffffaaa'\n", &no_policy));
         assert!(!mark_outdated("", &policies()));
         assert!(!mark_outdated("policy_mark_full=''\n", &policies()));
-        assert!(!mark_outdated("policy_mark=''\n", &json!({ "Policy0": { "description": "xkeen" } })));
+        assert!(!mark_outdated(
+            "policy_mark=''\n",
+            &json!({ "Policy0": { "description": "xkeen" } })
+        ));
     }
 
     #[test]
     fn finds_free_policy_slot() {
         assert_eq!(free_policy_name(&json!({})).unwrap(), "Policy0");
-        assert_eq!(free_policy_name(&json!({ "Policy0": {}, "Policy2": {} })).unwrap(), "Policy1");
+        assert_eq!(
+            free_policy_name(&json!({ "Policy0": {}, "Policy2": {} })).unwrap(),
+            "Policy1"
+        );
     }
 
     #[test]

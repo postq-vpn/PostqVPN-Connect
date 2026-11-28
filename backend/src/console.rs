@@ -132,7 +132,12 @@ fn parse_line(line: &str) -> Option<Entry> {
         }
         None => return None,
     };
-    Some(Entry { col: indent + key.len(), key, attrs, value })
+    Some(Entry {
+        col: indent + key.len(),
+        key,
+        attrs,
+        value,
+    })
 }
 
 fn entries(text: &str) -> Vec<Entry> {
@@ -192,7 +197,9 @@ fn build(list: &[Entry], pos: &mut usize, parent_col: Option<usize>) -> Map<Stri
             let mut child = build(list, pos, Some(entry.col));
             for (name, value) in &entry.attrs {
                 if name != "name" {
-                    child.entry(name.clone()).or_insert_with(|| Value::String(value.clone()));
+                    child
+                        .entry(name.clone())
+                        .or_insert_with(|| Value::String(value.clone()));
                 }
             }
             Value::Object(child)
@@ -209,7 +216,11 @@ fn build(list: &[Entry], pos: &mut usize, parent_col: Option<usize>) -> Map<Stri
         };
         // Запись с именем — ключ объекта, как в RCI: `show ip policy` → `{"Policy0": {…}}`. У
         // интерфейсов в заголовке их имя (`Home`), а RCI ключует их по id (`Bridge0`)
-        let named = entry.attrs.iter().find(|(name, _)| name == "name").map(|(_, value)| value.clone());
+        let named = entry
+            .attrs
+            .iter()
+            .find(|(name, _)| name == "name")
+            .map(|(_, value)| value.clone());
         let key = match (&named, value.get("id").and_then(Value::as_str)) {
             (Some(_), Some(id)) => id.to_string(),
             (Some(name), None) => name.clone(),
@@ -285,7 +296,8 @@ fn parse_hotspot(config: &str, aliases: &HashMap<String, String>) -> Value {
 
 /// Число из конфигурации — числом, как в RCI (`prefix length 64`).
 fn config_value(text: &str) -> Value {
-    text.parse::<u64>().map_or_else(|_| Value::String(text.to_string()), Value::from)
+    text.parse::<u64>()
+        .map_or_else(|_| Value::String(text.to_string()), Value::from)
 }
 
 /// `ipv6/subnet`: блоки `ipv6 subnet <имя>`. `bind` — главное для панели; остальное — в форме RCI,
@@ -462,7 +474,10 @@ mod tests {
     #[test]
     fn reads_console_errors() {
         let out = "\u{1b}[KCommand::Base error[7405600]: no such command: authentication.\n";
-        assert_eq!(console_error(&strip_ansi(out)).unwrap(), "no such command: authentication.");
+        assert_eq!(
+            console_error(&strip_ansi(out)).unwrap(),
+            "no such command: authentication."
+        );
         assert!(console_error("Network::Interface: created.\n").is_none());
     }
 

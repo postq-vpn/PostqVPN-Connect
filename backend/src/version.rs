@@ -80,9 +80,10 @@ pub async fn version_handler(State(state): State<AppState>) -> impl IntoResponse
     };
 
     if let Some(v) = xray_version
-        && let Some(repo) = get_repo(&updater_settings, "xray") {
-            res.insert("xray".into(), make_core_obj(v, &repo, core_tag.as_deref()));
-        }
+        && let Some(repo) = get_repo(&updater_settings, "xray")
+    {
+        res.insert("xray".into(), make_core_obj(v, &repo, core_tag.as_deref()));
+    }
 
     res.insert("success".into(), json!(true));
 
@@ -101,8 +102,16 @@ pub fn start_update_checker(state: AppState) {
                     on && last.read().unwrap().is_none_or(|t| t.elapsed().as_secs() > sec)
                 };
                 (
-                    need(s.updater.auto_check_ui, &state.update_checker.last_ui_check, UI_CHECK_INTERVAL_SECS),
-                    need(s.updater.auto_check_core, &state.update_checker.last_core_check, CORE_CHECK_INTERVAL_SECS),
+                    need(
+                        s.updater.auto_check_ui,
+                        &state.update_checker.last_ui_check,
+                        UI_CHECK_INTERVAL_SECS,
+                    ),
+                    need(
+                        s.updater.auto_check_core,
+                        &state.update_checker.last_core_check,
+                        CORE_CHECK_INTERVAL_SECS,
+                    ),
                     s.updater.github_proxy.clone(),
                     s.updater.clone(),
                 )
@@ -120,21 +129,19 @@ pub fn start_update_checker(state: AppState) {
                 }
             }
 
-            if check_core
-                && let Some(repo) = get_repo(&upd, "xray") {
-                    let cur_opt = get_local_core_version("xray").await;
-                    let cur_str = cur_opt.as_deref().map(|v| v.trim_start_matches('v'));
-                    if let Some((latest, tag)) =
-                        updater::fetch_latest_version(&state.http_client, &repo, &proxies).await
+            if check_core && let Some(repo) = get_repo(&upd, "xray") {
+                let cur_opt = get_local_core_version("xray").await;
+                let cur_str = cur_opt.as_deref().map(|v| v.trim_start_matches('v'));
+                if let Some((latest, tag)) = updater::fetch_latest_version(&state.http_client, &repo, &proxies).await {
+                    if let Some(cur) = cur_str
+                        && !cur.is_empty()
                     {
-                        if let Some(cur) = cur_str
-                            && !cur.is_empty() {
-                                *state.update_checker.core_outdated.write().unwrap() = compare_versions(&latest, cur);
-                            }
-                        *state.update_checker.core_latest_tag.write().unwrap() = Some(tag);
-                        *state.update_checker.last_core_check.write().unwrap() = Some(Instant::now());
+                        *state.update_checker.core_outdated.write().unwrap() = compare_versions(&latest, cur);
                     }
+                    *state.update_checker.core_latest_tag.write().unwrap() = Some(tag);
+                    *state.update_checker.last_core_check.write().unwrap() = Some(Instant::now());
                 }
+            }
         }
     });
 }

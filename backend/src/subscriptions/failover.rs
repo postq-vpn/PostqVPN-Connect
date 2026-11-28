@@ -28,7 +28,10 @@ async fn run_check(sub: &Subscription, targets: &[Value], health: &mut Health) -
         }
         Err(e) => {
             if !health.check_error_logged {
-                log("ERROR", format!("Подписка «{}»: не удалось проверить серверы: {e}", sub.tag));
+                log(
+                    "ERROR",
+                    format!("Подписка «{}»: не удалось проверить серверы: {e}", sub.tag),
+                );
                 health.check_error_logged = true;
             }
             None
@@ -52,13 +55,24 @@ async fn switch_to_auto(sub: &Subscription) {
     updated.primary.clear();
     let changed = match apply_cached(&mut updated).await {
         Ok(changed) => changed,
-        Err(e) => return log("ERROR", format!("Подписка «{}»: не удалось перейти в «Авто»: {e}", sub.tag)),
+        Err(e) => {
+            return log(
+                "ERROR",
+                format!("Подписка «{}»: не удалось перейти в «Авто»: {e}", sub.tag),
+            );
+        }
     };
     *current = updated;
     if let Err(e) = save_store(&store).await {
         return log("ERROR", format!("Ошибка записи {}: {}", SUBSCRIPTIONS_FILE, e));
     }
-    log("WARN", format!("Подписка «{}»: сервер «{}» не отвечает, включён режим «Авто»", sub.tag, sub.primary));
+    log(
+        "WARN",
+        format!(
+            "Подписка «{}»: сервер «{}» не отвечает, включён режим «Авто»",
+            sub.tag, sub.primary
+        ),
+    );
     if let Some(e) = finish_change(&mut store, changed).await {
         log("ERROR", e);
     }
@@ -95,7 +109,13 @@ async fn check(sub: &Subscription, health: &mut Health) {
         *health = Health::default();
         switch_to_auto(sub).await;
     } else if !health.no_others_logged {
-        log("WARN", format!("Подписка «{}»: выбранный сервер не отвечает, других рабочих серверов нет", sub.tag));
+        log(
+            "WARN",
+            format!(
+                "Подписка «{}»: выбранный сервер не отвечает, других рабочих серверов нет",
+                sub.tag
+            ),
+        );
         health.no_others_logged = true;
     }
 }

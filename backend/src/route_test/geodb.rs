@@ -331,7 +331,6 @@ pub fn ip_in_dat(path: &Path, tag: &str, ip: IpAddr) -> Result<bool, String> {
     Ok(if reverse { !any_cidr } else { any_cidr })
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

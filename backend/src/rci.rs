@@ -9,10 +9,9 @@
 //! Перед переходом на консоль при отказе RCI панель пробует выпустить токен сама (KeeneticOS 5.2+,
 //! см. `rci_token`): тогда запрос повторяется уже с ним.
 
-use crate::console;
 use crate::logger::log;
-use crate::rci_token;
 use crate::types::AppState;
+use crate::{console, rci_token};
 use axum::extract::State;
 use axum::response::Json;
 use serde_json::{Value, json};
@@ -37,7 +36,10 @@ enum Failure {
 }
 
 fn console_mode() -> bool {
-    DENIED_SINCE.lock().unwrap().is_some_and(|since| since.elapsed() < RECHECK)
+    DENIED_SINCE
+        .lock()
+        .unwrap()
+        .is_some_and(|since| since.elapsed() < RECHECK)
 }
 
 /// Панель сейчас работает с роутером через консоль.
@@ -139,7 +141,10 @@ pub async fn command(state: &AppState, command: &str) -> Result<(), String> {
     with_fallback(
         state,
         || async {
-            let request = state.http_client.post(format!("{RCI}/")).json(&json!([{ "parse": command }]));
+            let request = state
+                .http_client
+                .post(format!("{RCI}/"))
+                .json(&json!([{ "parse": command }]));
             let body = send(state, request).await?;
             command_error(&body).map_or(Ok(()), |e| Err(Failure::Failed(e)))
         },
@@ -153,7 +158,12 @@ fn write_error(response: &Value) -> Option<String> {
     match response {
         Value::Object(map) => {
             if map.get("status").and_then(Value::as_str) == Some("error") {
-                return Some(map.get("message").and_then(Value::as_str).unwrap_or("ошибка").to_string());
+                return Some(
+                    map.get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("ошибка")
+                        .to_string(),
+                );
             }
             map.values().find_map(write_error)
         }
@@ -171,7 +181,12 @@ pub async fn write(state: &AppState, body: &Value) -> Result<(), String> {
             let answer = send(state, state.http_client.post(format!("{RCI}/")).json(body)).await?;
             write_error(&answer).map_or(Ok(()), |e| Err(Failure::Failed(e)))
         },
-        || async { Err("роутер не пускает панель к RCI (нет токена доступа), а через консоль эту настройку не изменить".to_string()) },
+        || async {
+            Err(
+                "роутер не пускает панель к RCI (нет токена доступа), а через консоль эту настройку не изменить"
+                    .to_string(),
+            )
+        },
     )
     .await
 }
@@ -200,9 +215,11 @@ mod tests {
 
     #[test]
     fn reads_write_errors() {
-        let done = json!({ "ipv6": { "subnet": { "status": [{ "status": "message", "message": "created subnet" }] } } });
+        let done =
+            json!({ "ipv6": { "subnet": { "status": [{ "status": "message", "message": "created subnet" }] } } });
         assert!(write_error(&done).is_none());
-        let failed = json!({ "ipv6": { "subnet": { "status": [{ "status": "error", "message": "argument parse error." }] } } });
+        let failed =
+            json!({ "ipv6": { "subnet": { "status": [{ "status": "error", "message": "argument parse error." }] } } });
         assert_eq!(write_error(&failed).unwrap(), "argument parse error.");
     }
 }

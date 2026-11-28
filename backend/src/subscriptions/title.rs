@@ -73,7 +73,11 @@ pub struct TitleHeaders {
 
 impl TitleHeaders {
     pub fn from_headers(headers: &reqwest::header::HeaderMap) -> Self {
-        let get = |name: &str| headers.get(name).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
+        let get = |name: &str| {
+            headers
+                .get(name)
+                .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned())
+        };
         Self {
             profile_title: get("profile-title"),
             disposition: get("content-disposition"),
@@ -93,11 +97,35 @@ pub fn from_response(headers: &TitleHeaders, body: &str) -> Option<String> {
 
 fn transliterate(c: char) -> &'static str {
     match c.to_lowercase().next().unwrap_or(c) {
-        'а' => "a", 'б' => "b", 'в' => "v", 'г' => "g", 'д' => "d", 'е' | 'ё' | 'э' => "e",
-        'ж' => "zh", 'з' => "z", 'и' | 'й' => "i", 'к' => "k", 'л' => "l", 'м' => "m",
-        'н' => "n", 'о' => "o", 'п' => "p", 'р' => "r", 'с' => "s", 'т' => "t", 'у' => "u",
-        'ф' => "f", 'х' => "h", 'ц' => "ts", 'ч' => "ch", 'ш' => "sh", 'щ' => "sch",
-        'ы' => "y", 'ю' => "yu", 'я' => "ya", 'ь' | 'ъ' => "",
+        'а' => "a",
+        'б' => "b",
+        'в' => "v",
+        'г' => "g",
+        'д' => "d",
+        'е' | 'ё' | 'э' => "e",
+        'ж' => "zh",
+        'з' => "z",
+        'и' | 'й' => "i",
+        'к' => "k",
+        'л' => "l",
+        'м' => "m",
+        'н' => "n",
+        'о' => "o",
+        'п' => "p",
+        'р' => "r",
+        'с' => "s",
+        'т' => "t",
+        'у' => "u",
+        'ф' => "f",
+        'х' => "h",
+        'ц' => "ts",
+        'ч' => "ch",
+        'ш' => "sh",
+        'щ' => "sch",
+        'ы' => "y",
+        'ю' => "yu",
+        'я' => "ya",
+        'ь' | 'ъ' => "",
         _ => "_",
     }
 }
@@ -112,12 +140,13 @@ pub fn slugify(title: &str) -> String {
             out.push_str(transliterate(c));
         }
     }
-    let collapsed = out
-        .split('_')
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("_");
-    collapsed.chars().take(MAX_TAG).collect::<String>().trim_end_matches('_').to_string()
+    let collapsed = out.split('_').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("_");
+    collapsed
+        .chars()
+        .take(MAX_TAG)
+        .collect::<String>()
+        .trim_end_matches('_')
+        .to_string()
 }
 
 /// Первая значимая часть домена ссылки: `https://sub.example.com/...` → `example`.
@@ -166,11 +195,20 @@ mod tests {
     fn header_plain_and_base64() {
         let mut h = HeaderMap::new();
         h.insert("profile-title", HeaderValue::from_static("base64:0JzQvtC5IFZQTg=="));
-        assert_eq!(from_response(&TitleHeaders::from_headers(&h), "").as_deref(), Some("Мой VPN"));
+        assert_eq!(
+            from_response(&TitleHeaders::from_headers(&h), "").as_deref(),
+            Some("Мой VPN")
+        );
         h.insert("profile-title", HeaderValue::from_static("Super%20VPN"));
-        assert_eq!(from_response(&TitleHeaders::from_headers(&h), "").as_deref(), Some("Super VPN"));
+        assert_eq!(
+            from_response(&TitleHeaders::from_headers(&h), "").as_deref(),
+            Some("Super VPN")
+        );
         h.insert("profile-title", HeaderValue::from_bytes("Мой VPN".as_bytes()).unwrap());
-        assert_eq!(from_response(&TitleHeaders::from_headers(&h), "").as_deref(), Some("Мой VPN"));
+        assert_eq!(
+            from_response(&TitleHeaders::from_headers(&h), "").as_deref(),
+            Some("Мой VPN")
+        );
     }
 
     #[test]
@@ -188,7 +226,10 @@ mod tests {
             "content-disposition",
             HeaderValue::from_static("attachment; filename=\"MyProvider.txt\""),
         );
-        assert_eq!(from_response(&TitleHeaders::from_headers(&h), "vless://x").as_deref(), Some("MyProvider"));
+        assert_eq!(
+            from_response(&TitleHeaders::from_headers(&h), "vless://x").as_deref(),
+            Some("MyProvider")
+        );
     }
 
     #[test]
@@ -197,7 +238,13 @@ mod tests {
         assert_eq!(slugify("Super--Fast VPN!"), "super_fast_vpn");
         let taken: HashSet<String> = ["moi_vpn".to_string()].into();
         assert_eq!(suggest_tag(Some("Мой VPN"), "", &taken), "moi_vpn_2");
-        assert_eq!(suggest_tag(None, "https://sub.example.com/abc", &HashSet::new()), "example");
-        assert_eq!(suggest_tag(Some("🔥"), "https://1.2.3.4/x", &HashSet::new()), "subscription");
+        assert_eq!(
+            suggest_tag(None, "https://sub.example.com/abc", &HashSet::new()),
+            "example"
+        );
+        assert_eq!(
+            suggest_tag(Some("🔥"), "https://1.2.3.4/x", &HashSet::new()),
+            "subscription"
+        );
     }
 }

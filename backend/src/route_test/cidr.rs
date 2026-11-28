@@ -48,7 +48,6 @@ impl Cidr {
             _ => false,
         }
     }
-
 }
 
 #[cfg(test)]
@@ -102,5 +101,4 @@ mod tests {
         assert!(v4.contains("192.168.1.255".parse().unwrap()));
         assert!(!v4.contains("192.168.2.1".parse().unwrap()));
     }
-
 }

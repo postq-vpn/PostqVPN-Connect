@@ -3,12 +3,12 @@ mod backuper;
 mod configs;
 mod console;
 mod controller;
+mod devices;
 mod frontend_embedder;
 mod geo;
 mod geoipset;
 mod ipv6;
 mod logger;
-mod devices;
 mod policy;
 mod private_file;
 mod rci;
@@ -128,14 +128,15 @@ fn setup_process_logging() {
     install_crash_signal_handlers();
 
     if !stdio_is_interactive()
-        && let Err(e) = redirect_stderr_to_process_log() {
-            eprintln!(
-                "{} {}: {}",
-                " Не удалось перенаправить stderr в".red().bold(),
-                XKEEN_UI_LOG,
-                e
-            );
-        }
+        && let Err(e) = redirect_stderr_to_process_log()
+    {
+        eprintln!(
+            "{} {}: {}",
+            " Не удалось перенаправить stderr в".red().bold(),
+            XKEEN_UI_LOG,
+            e
+        );
+    }
 }
 
 fn stdio_is_interactive() -> bool {
@@ -421,9 +422,9 @@ async fn main() {
     .await
     .unwrap()
     .or_else(|| {
-            log("ERROR", "Не удалось найти файл инициализации XKeen".into());
-            None
-        });
+        log("ERROR", "Не удалось найти файл инициализации XKeen".into());
+        None
+    });
 
     let geo_cache = Arc::new(RwLock::new(std::collections::HashMap::new()));
     let gc_clone = geo_cache.clone();
@@ -471,7 +472,10 @@ async fn main() {
         let state = state.clone();
         tokio::spawn(async move {
             if let Err(e) = rci::get(&state, "show/version").await {
-                log("ERROR", format!("Роутер не отвечает ни через RCI, ни через консоль: {e}"));
+                log(
+                    "ERROR",
+                    format!("Роутер не отвечает ни через RCI, ни через консоль: {e}"),
+                );
             }
         });
     }
@@ -513,7 +517,10 @@ async fn main() {
         .route("/api/version", get(version::version_handler))
         .route("/api/system", get(system::get_system_stats))
         .route("/api/logs/download", get(xray_log::get_log_download))
-        .route("/api/geoipset", get(geoipset::get_geoipset).post(geoipset::post_geoipset))
+        .route(
+            "/api/geoipset",
+            get(geoipset::get_geoipset).post(geoipset::post_geoipset),
+        )
         .route(
             "/api/route-test",
             get(route_test::get_route_test_meta).post(route_test::post_route_test),
@@ -531,9 +538,18 @@ async fn main() {
         .route("/api/subscriptions/primary", post(subscriptions::post_primary))
         .route("/api/subscriptions/current", get(subscriptions::get_current))
         .route("/api/subscriptions/device", get(subscriptions::get_device))
-        .route("/api/subscriptions/default-routing", get(subscriptions::get_default_routing))
-        .route("/api/subscriptions/routing-status", get(subscriptions::get_routing_status))
-        .route("/api/subscriptions/geo-download", post(subscriptions::post_geo_download))
+        .route(
+            "/api/subscriptions/default-routing",
+            get(subscriptions::get_default_routing),
+        )
+        .route(
+            "/api/subscriptions/routing-status",
+            get(subscriptions::get_routing_status),
+        )
+        .route(
+            "/api/subscriptions/geo-download",
+            post(subscriptions::post_geo_download),
+        )
         .route("/api/update", post(updater::post_update))
         .route("/api/geo", get(geo::get_geo))
         .route("/api/geo/site", get(geo::get_geosite))
@@ -561,7 +577,9 @@ async fn main() {
         .layer(CorsLayer::permissive())
         .layer(SetResponseHeaderLayer::overriding(
             axum::http::header::CONTENT_SECURITY_POLICY,
-            axum::http::HeaderValue::from_static("frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"),
+            axum::http::HeaderValue::from_static(
+                "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
+            ),
         ))
         .layer(SetResponseHeaderLayer::overriding(
             axum::http::header::X_FRAME_OPTIONS,

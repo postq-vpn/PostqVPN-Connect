@@ -1,7 +1,7 @@
 use crate::logger::{process_log_line, ts};
 use crate::types::*;
-use axum::extract::{Query, State};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Json};
 use futures_util::sink::SinkExt;
@@ -57,7 +57,8 @@ fn is_same_origin(headers: &HeaderMap) -> bool {
 }
 
 pub async fn ws_handler(
-    ws: WebSocketUpgrade, headers: HeaderMap, Query(params): Query<HashMap<String, String>>, State(state): State<AppState>,
+    ws: WebSocketUpgrade, headers: HeaderMap, Query(params): Query<HashMap<String, String>>,
+    State(state): State<AppState>,
 ) -> impl IntoResponse {
     if !is_same_origin(&headers) || !params.get("ticket").is_some_and(|t| take_ticket(t)) {
         return StatusCode::FORBIDDEN.into_response();
@@ -153,11 +154,12 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                 let (mpsc_tx, mut mpsc_rx) = tokio::sync::mpsc::channel::<String>(32);
                 let mut watcher = notify::recommended_watcher(move |res: Result<notify::Event, _>| {
                     if let Ok(e) = res
-                        && e.kind.is_modify() {
-                            for path in e.paths {
-                                let _ = mpsc_tx.try_send(path.to_string_lossy().to_string());
-                            }
+                        && e.kind.is_modify()
+                    {
+                        for path in e.paths {
+                            let _ = mpsc_tx.try_send(path.to_string_lossy().to_string());
                         }
+                    }
                 })
                 .unwrap();
 
@@ -304,15 +306,27 @@ mod tests {
     #[test]
     fn origin_must_match_host() {
         assert!(is_same_origin(&headers(&[("host", "192.168.1.1:1000")])));
-        assert!(is_same_origin(&headers(&[("host", "192.168.1.1:1000"), ("origin", "http://192.168.1.1:1000")])));
-        assert!(is_same_origin(&headers(&[("host", "a.netcraze.pro"), ("origin", "https://A.netcraze.pro")])));
+        assert!(is_same_origin(&headers(&[
+            ("host", "192.168.1.1:1000"),
+            ("origin", "http://192.168.1.1:1000")
+        ])));
+        assert!(is_same_origin(&headers(&[
+            ("host", "a.netcraze.pro"),
+            ("origin", "https://A.netcraze.pro")
+        ])));
         assert!(is_same_origin(&headers(&[
             ("host", "127.0.0.1:1000"),
             ("x-forwarded-host", "a.netcraze.pro"),
             ("origin", "https://a.netcraze.pro")
         ])));
-        assert!(!is_same_origin(&headers(&[("host", "a.netcraze.pro"), ("origin", "https://b.netcraze.pro")])));
-        assert!(!is_same_origin(&headers(&[("host", "a.netcraze.pro"), ("origin", "null")])));
+        assert!(!is_same_origin(&headers(&[
+            ("host", "a.netcraze.pro"),
+            ("origin", "https://b.netcraze.pro")
+        ])));
+        assert!(!is_same_origin(&headers(&[
+            ("host", "a.netcraze.pro"),
+            ("origin", "null")
+        ])));
         assert!(!is_same_origin(&headers(&[("origin", "https://a.netcraze.pro")])));
     }
 }

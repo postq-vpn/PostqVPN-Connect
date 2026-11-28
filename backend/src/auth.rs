@@ -123,9 +123,15 @@ async fn password_job<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'stati
 
 /// Проверяет пароль с учётом лимита попыток; ответ — отказ клиенту. Попытка засчитывается
 /// до проверки, иначе параллельные запросы обошли бы лимит.
-async fn password_rejection(state: &AppState, headers: &HeaderMap, addr: SocketAddr, password: String) -> Option<Response> {
+async fn password_rejection(
+    state: &AppState, headers: &HeaderMap, addr: SocketAddr, password: String,
+) -> Option<Response> {
     let log_ip = get_client_ip(headers, addr);
-    let key = if is_local_request(headers, addr) { addr.ip().to_string() } else { EXTERNAL_KEY.to_string() };
+    let key = if is_local_request(headers, addr) {
+        addr.ip().to_string()
+    } else {
+        EXTERNAL_KEY.to_string()
+    };
     let hash = state.settings.read().unwrap().auth.password_hash.clone();
     let Some(hash) = hash else {
         return Some(error_response(StatusCode::FORBIDDEN, "No password set"));
@@ -150,7 +156,10 @@ async fn password_rejection(state: &AppState, headers: &HeaderMap, addr: SocketA
     };
 
     let Some(is_valid) = password_job(move || verify_password(&password, &hash)).await else {
-        return Some(error_response(StatusCode::TOO_MANY_REQUESTS, "Панель занята проверкой пароля. Повторите позже"));
+        return Some(error_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Панель занята проверкой пароля. Повторите позже",
+        ));
     };
     if !is_valid {
         println!(
@@ -182,9 +191,10 @@ fn is_session_valid(session_ids: &[String], cookie: &str) -> bool {
             return true;
         }
         if let Some((uid, exp_str)) = id.split_once(':')
-            && uid == cookie {
-                return exp_str.parse::<u64>().unwrap_or(0) > ts;
-            }
+            && uid == cookie
+        {
+            return exp_str.parse::<u64>().unwrap_or(0) > ts;
+        }
         false
     })
 }
@@ -254,7 +264,10 @@ pub async fn post_setup(
 
     let password = req.password;
     let Some(hash) = password_job(move || hash_password(&password)).await else {
-        return error_response(StatusCode::TOO_MANY_REQUESTS, "Панель занята проверкой пароля. Повторите позже");
+        return error_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Панель занята проверкой пароля. Повторите позже",
+        );
     };
     let session_id = Uuid::new_v4().to_string();
     let ttl = 86400;
@@ -371,7 +384,10 @@ pub async fn auth_middleware(state: AppState, request: Request, next: Next) -> R
         return if local {
             next.run(request).await
         } else {
-            error_response(StatusCode::FORBIDDEN, "Без пароля панель доступна только из локальной сети")
+            error_response(
+                StatusCode::FORBIDDEN,
+                "Без пароля панель доступна только из локальной сети",
+            )
         };
     }
     let session_ids = state.settings.read().unwrap().auth.session_ids.clone();
@@ -440,7 +456,10 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(header::HOST, HeaderValue::from_str(host).unwrap());
         for (k, v) in extra {
-            headers.insert(axum::http::HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
+            headers.insert(
+                axum::http::HeaderName::from_bytes(k.as_bytes()).unwrap(),
+                HeaderValue::from_str(v).unwrap(),
+            );
         }
         headers
     }
@@ -451,7 +470,13 @@ mod tests {
 
     #[test]
     fn lan_requests_are_local() {
-        for host in ["192.168.1.1:1000", "my.netcraze.net:1000", "router:1000", "router.local", "[fd00::1]:1000"] {
+        for host in [
+            "192.168.1.1:1000",
+            "my.netcraze.net:1000",
+            "router:1000",
+            "router.local",
+            "[fd00::1]:1000",
+        ] {
             assert!(is_local_request(&request(host, &[]), peer("192.168.1.84")), "{host}");
         }
         assert!(is_local_request(&request("10.0.0.1:1000", &[]), peer("10.8.0.2")));
@@ -473,8 +498,18 @@ mod tests {
         assert!(!is_local_request(&request("", &[]), lan));
         assert!(!is_local_request(&HeaderMap::new(), lan));
         // следы прокси
-        for h in ["forwarded", "via", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip"] {
-            assert!(!is_local_request(&request("192.168.1.1:1000", &[(h, "1.2.3.4")]), lan), "{h}");
+        for h in [
+            "forwarded",
+            "via",
+            "x-forwarded-for",
+            "x-forwarded-host",
+            "x-forwarded-proto",
+            "x-real-ip",
+        ] {
+            assert!(
+                !is_local_request(&request("192.168.1.1:1000", &[(h, "1.2.3.4")]), lan),
+                "{h}"
+            );
         }
     }
 

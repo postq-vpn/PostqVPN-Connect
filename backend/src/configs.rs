@@ -92,12 +92,13 @@ pub async fn get_configs(State(state): State<AppState>) -> impl IntoResponse {
             let path = entry.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if (path.extension().is_some_and(|e| e == "lst") || name == "xkeen.json")
-                && let Ok(content) = tokio::fs::read_to_string(&path).await {
-                    lst_configs.push(ConfigItem {
-                        file: path.to_string_lossy().into(),
-                        content,
-                    });
-                }
+                && let Ok(content) = tokio::fs::read_to_string(&path).await
+            {
+                lst_configs.push(ConfigItem {
+                    file: path.to_string_lossy().into(),
+                    content,
+                });
+            }
         }
     }
 
@@ -142,12 +143,11 @@ fn check_access(file: &str, state: &AppState) -> Result<bool, &'static str> {
 }
 
 pub async fn put_config(
-    State(state): State<AppState>, Query(params): Query<HashMap<String, String>>,
-    Json(req): Json<ConfigReq>,
+    State(state): State<AppState>, Query(params): Query<HashMap<String, String>>, Json(req): Json<ConfigReq>,
 ) -> impl IntoResponse {
     let is_lst = match check_access(&req.file, &state) {
         Ok(val) => val,
-        Err(error) => return api_error(error)
+        Err(error) => return api_error(error),
     };
     let content = if is_lst {
         req.content.replace("\r\n", "\n")
@@ -156,44 +156,45 @@ pub async fn put_config(
     };
 
     if let Some(core_type) = params.get("validate")
-        && core_type == "xray" {
-            let mut validate_files = Vec::new();
-            if let Ok(mut entries) = tokio::fs::read_dir(XRAY_CONF_DIR).await {
-                let mut found_current = false;
-                while let Ok(Some(entry)) = entries.next_entry().await {
-                    let path = entry.path();
-                    if path.extension().is_some_and(|e| e == "json") {
-                        let path_str = path.to_string_lossy().into_owned();
-                        let file_content = if path_str == req.file {
-                            found_current = true;
-                            content.clone()
-                        } else {
-                            tokio::fs::read_to_string(&path).await.unwrap_or_default()
-                        };
-                        validate_files.push(ConfigReq {
-                            file: path_str,
-                            content: file_content,
-                        });
-                    }
-                }
-                if !found_current {
+        && core_type == "xray"
+    {
+        let mut validate_files = Vec::new();
+        if let Ok(mut entries) = tokio::fs::read_dir(XRAY_CONF_DIR).await {
+            let mut found_current = false;
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                let path = entry.path();
+                if path.extension().is_some_and(|e| e == "json") {
+                    let path_str = path.to_string_lossy().into_owned();
+                    let file_content = if path_str == req.file {
+                        found_current = true;
+                        content.clone()
+                    } else {
+                        tokio::fs::read_to_string(&path).await.unwrap_or_default()
+                    };
                     validate_files.push(ConfigReq {
-                        file: req.file.clone(),
-                        content: content.clone(),
+                        file: path_str,
+                        content: file_content,
                     });
                 }
-            } else {
+            }
+            if !found_current {
                 validate_files.push(ConfigReq {
                     file: req.file.clone(),
                     content: content.clone(),
                 });
             }
-
-            if let Err(err_msg) = validate_core(&validate_files).await {
-                log("ERROR", err_msg);
-                return api_error("Validation failed");
-            }
+        } else {
+            validate_files.push(ConfigReq {
+                file: req.file.clone(),
+                content: content.clone(),
+            });
         }
+
+        if let Err(err_msg) = validate_core(&validate_files).await {
+            log("ERROR", err_msg);
+            return api_error("Validation failed");
+        }
+    }
 
     if fs::write(&req.file, &content).is_err() {
         return api_error("Write error");
@@ -204,7 +205,7 @@ pub async fn put_config(
 pub async fn post_config(State(state): State<AppState>, Json(req): Json<ConfigReq>) -> impl IntoResponse {
     let is_lst = match check_access(&req.file, &state) {
         Ok(val) => val,
-        Err(error) => return api_error(error)
+        Err(error) => return api_error(error),
     };
     if Path::new(&req.file).exists() {
         return api_error("File already exists");
@@ -300,11 +301,19 @@ async fn run_core_test(bin: &str, dir: &Path, timeout: Duration) -> Result<(), S
 }
 
 fn api_ok() -> Json<ApiResponse<()>> {
-    Json(ApiResponse { success: true, error: None, data: None })
+    Json(ApiResponse {
+        success: true,
+        error: None,
+        data: None,
+    })
 }
 
 fn api_error(error: impl Into<String>) -> Json<ApiResponse<()>> {
-    Json(ApiResponse { success: false, error: Some(error.into()), data: None })
+    Json(ApiResponse {
+        success: false,
+        error: Some(error.into()),
+        data: None,
+    })
 }
 
 #[cfg(test)]
@@ -333,9 +342,15 @@ mod tests {
         assert!(err.contains("bad outbound"), "{err}");
 
         let (dir, hung) = fake_core("hung", "exec sleep 30");
-        let err = run_core_test(&hung, &dir, Duration::from_millis(200)).await.unwrap_err();
+        let err = run_core_test(&hung, &dir, Duration::from_millis(200))
+            .await
+            .unwrap_err();
         assert!(err.contains("превышено время ожидания"), "{err}");
 
-        assert!(run_core_test("/nonexistent/xray", &dir, Duration::from_secs(1)).await.is_err());
+        assert!(
+            run_core_test("/nonexistent/xray", &dir, Duration::from_secs(1))
+                .await
+                .is_err()
+        );
     }
 }

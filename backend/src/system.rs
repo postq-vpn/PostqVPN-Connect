@@ -52,7 +52,11 @@ fn cpu_percent(from: CpuSample, to: CpuSample) -> Option<f64> {
 
 fn sample_cpu() -> Option<CpuSample> {
     let (total, idle) = parse_cpu(&std::fs::read_to_string("/proc/stat").ok()?)?;
-    Some(CpuSample { at: Instant::now(), total, idle })
+    Some(CpuSample {
+        at: Instant::now(),
+        total,
+        idle,
+    })
 }
 
 async fn cpu_usage() -> Option<f64> {
@@ -77,13 +81,22 @@ static PHYSICAL_KB: tokio::sync::Mutex<Option<Option<u64>>> = tokio::sync::Mutex
 /// `memtotal` из `show system`: RCI отдаёт число, консоль — строку.
 fn read_memtotal(system: &Value) -> Option<u64> {
     let value = system.get("memtotal")?;
-    value.as_u64().or_else(|| value.as_str()?.trim().parse().ok()).filter(|kb| *kb > 0)
+    value
+        .as_u64()
+        .or_else(|| value.as_str()?.trim().parse().ok())
+        .filter(|kb| *kb > 0)
 }
 
 async fn physical_kb(state: &AppState) -> Option<u64> {
     let mut cached = PHYSICAL_KB.lock().await;
     if cached.is_none() {
-        *cached = Some(rci::get(state, "show/system").await.ok().as_ref().and_then(read_memtotal));
+        *cached = Some(
+            rci::get(state, "show/system")
+                .await
+                .ok()
+                .as_ref()
+                .and_then(read_memtotal),
+        );
     }
     cached.flatten()
 }
@@ -102,7 +115,10 @@ fn parse_memory(meminfo: &str, physical: Option<u64>) -> Option<(u64, u64)> {
 
 pub async fn get_system_stats(State(state): State<AppState>) -> Json<serde_json::Value> {
     let physical = physical_kb(&state).await;
-    let memory = tokio::fs::read_to_string("/proc/meminfo").await.ok().and_then(|text| parse_memory(&text, physical));
+    let memory = tokio::fs::read_to_string("/proc/meminfo")
+        .await
+        .ok()
+        .and_then(|text| parse_memory(&text, physical));
     match (memory, cpu_usage().await) {
         (Some((memory_used, memory_total)), Some(cpu_usage)) => Json(serde_json::json!({
             "success": true,
@@ -122,12 +138,24 @@ mod tests {
     fn memory_like_the_router_counts_it() {
         // Цифры с роутера: show system — memory 380608/1048576, а MemTotal в /proc меньше
         let meminfo = "MemTotal:        1015072 kB\nMemFree:          512552 kB\nMemAvailable:     600000 kB\nBuffers:           41872 kB\nCached:           113544 kB\nSwapCached:            0 kB\n";
-        assert_eq!(parse_memory(meminfo, Some(1048576)), Some((380608 * 1024, 1048576 * 1024)));
+        assert_eq!(
+            parse_memory(meminfo, Some(1048576)),
+            Some((380608 * 1024, 1048576 * 1024))
+        );
         // Роутер не ответил — объём из /proc
-        assert_eq!(parse_memory(meminfo, None), Some(((1015072 - 512552 - 41872 - 113544) * 1024, 1015072 * 1024)));
+        assert_eq!(
+            parse_memory(meminfo, None),
+            Some(((1015072 - 512552 - 41872 - 113544) * 1024, 1015072 * 1024))
+        );
         assert_eq!(parse_memory("MemTotal: 1 kB\n", None), None);
-        assert_eq!(read_memtotal(&serde_json::json!({ "memtotal": 1048576 })), Some(1048576));
-        assert_eq!(read_memtotal(&serde_json::json!({ "memtotal": "1048576" })), Some(1048576));
+        assert_eq!(
+            read_memtotal(&serde_json::json!({ "memtotal": 1048576 })),
+            Some(1048576)
+        );
+        assert_eq!(
+            read_memtotal(&serde_json::json!({ "memtotal": "1048576" })),
+            Some(1048576)
+        );
     }
 
     #[test]
@@ -135,8 +163,16 @@ mod tests {
         let stat = "cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n";
         assert_eq!(parse_cpu(stat), Some((1000, 850)));
         let at = Instant::now();
-        let from = CpuSample { at, total: 1000, idle: 850 };
-        let to = CpuSample { at, total: 1200, idle: 900 };
+        let from = CpuSample {
+            at,
+            total: 1000,
+            idle: 850,
+        };
+        let to = CpuSample {
+            at,
+            total: 1200,
+            idle: 900,
+        };
         assert_eq!(cpu_percent(from, to), Some(75.0));
         assert_eq!(cpu_percent(to, to), None);
         assert_eq!(cpu_percent(to, from), None);

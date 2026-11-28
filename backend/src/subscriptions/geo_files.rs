@@ -4,8 +4,14 @@ use super::*;
 
 /// Откуда брать geo-файлы шаблона (`ext:<файл>:…` в default_routing.json).
 const GEO_SOURCES: [(&str, &str); 3] = [
-    ("zkeen.dat", "https://github.com/jameszeroX/zkeen-domains/releases/latest/download/zkeen.dat"),
-    ("zkeenip.dat", "https://github.com/jameszeroX/zkeen-ip/releases/latest/download/zkeenip.dat"),
+    (
+        "zkeen.dat",
+        "https://github.com/jameszeroX/zkeen-domains/releases/latest/download/zkeen.dat",
+    ),
+    (
+        "zkeenip.dat",
+        "https://github.com/jameszeroX/zkeen-ip/releases/latest/download/zkeenip.dat",
+    ),
     (
         "geosite_v2fly.dat",
         "https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat",
@@ -67,7 +73,10 @@ pub(super) async fn download_geo_files(state: &AppState, only_missing: bool) -> 
         match write_geo_file(&path, &data).await {
             Ok(false) => {}
             Ok(true) => {
-                log("INFO", format!("Геобаза {name} обновлена ({:.1} МБ)", data.len() as f64 / 1048576.0));
+                log(
+                    "INFO",
+                    format!("Геобаза {name} обновлена ({:.1} МБ)", data.len() as f64 / 1048576.0),
+                );
                 updated.push(name.to_string());
             }
             Err(e) => errors.push(format!("{name}: {e}")),
@@ -80,7 +89,9 @@ pub(super) async fn download_geo_files(state: &AppState, only_missing: bool) -> 
 /// `zkeenip.dat` симлинками на `geosite_zkeen.dat`/`geoip_zkeenip.dat` (или наоборот): пишем в цель
 /// ссылки, иначе rename заменил бы симлинк копией, а XKeen при `-ug` вернул бы его обратно.
 async fn write_geo_file(path: &std::path::Path, data: &[u8]) -> std::io::Result<bool> {
-    let target = tokio::fs::canonicalize(path).await.unwrap_or_else(|_| path.to_path_buf());
+    let target = tokio::fs::canonicalize(path)
+        .await
+        .unwrap_or_else(|_| path.to_path_buf());
     if tokio::fs::read(&target).await.is_ok_and(|old| old == data) {
         return Ok(false);
     }
@@ -100,14 +111,20 @@ async fn write_geo_file(path: &std::path::Path, data: &[u8]) -> std::io::Result<
 const XKEEN_CRONTAB: &str = "/opt/var/spool/cron/crontabs/root";
 
 fn crontab_updates_geo(crontab: &str) -> bool {
-    crontab.lines().map(str::trim).filter(|line| !line.starts_with('#')).any(|line| {
-        let words: Vec<&str> = line.split_whitespace().collect();
-        words.windows(2).any(|w| w[0].ends_with("/xkeen") && w[1] == "-ug")
-    })
+    crontab
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#'))
+        .any(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            words.windows(2).any(|w| w[0].ends_with("/xkeen") && w[1] == "-ug")
+        })
 }
 
 pub(super) async fn xkeen_updates_geo() -> bool {
-    tokio::fs::read_to_string(XKEEN_CRONTAB).await.is_ok_and(|c| crontab_updates_geo(&c))
+    tokio::fs::read_to_string(XKEEN_CRONTAB)
+        .await
+        .is_ok_and(|c| crontab_updates_geo(&c))
 }
 
 /// Кнопка в предупреждении: скачать недостающие геобазы, включить их автообновление и,
@@ -143,7 +160,9 @@ mod tests {
     #[test]
     fn crontab_detection() {
         assert!(crontab_updates_geo("15 3 * * 1 /opt/sbin/xkeen -ug\n"));
-        assert!(crontab_updates_geo("# комментарий\n0 4 * * 1 /opt/sbin/xkeen -ug >/dev/null 2>&1"));
+        assert!(crontab_updates_geo(
+            "# комментарий\n0 4 * * 1 /opt/sbin/xkeen -ug >/dev/null 2>&1"
+        ));
         assert!(!crontab_updates_geo("# 15 3 * * 1 /opt/sbin/xkeen -ug"));
         assert!(!crontab_updates_geo("55 4 * * 2 /opt/sbin/xkeen -uk auto"));
         assert!(!crontab_updates_geo("15 3 * * 1 /opt/sbin/xkeen -ugc"));
@@ -161,14 +180,24 @@ mod tests {
         std::os::unix::fs::symlink(&target, &link).unwrap();
 
         assert!(write_geo_file(&link, b"new").await.unwrap());
-        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "ссылка должна остаться ссылкой");
+        assert!(
+            std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(),
+            "ссылка должна остаться ссылкой"
+        );
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
-        assert!(!write_geo_file(&link, b"new").await.unwrap(), "одинаковое содержимое не перезаписывается");
+        assert!(
+            !write_geo_file(&link, b"new").await.unwrap(),
+            "одинаковое содержимое не перезаписывается"
+        );
 
         let plain = dir.join("geosite_v2fly.dat");
         assert!(write_geo_file(&plain, b"fresh").await.unwrap());
         assert_eq!(std::fs::read(&plain).unwrap(), b"fresh");
-        assert!(std::fs::read_dir(&dir).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+        assert!(
+            std::fs::read_dir(&dir)
+                .unwrap()
+                .all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp"))
+        );
         _ = std::fs::remove_dir_all(&dir);
     }
 

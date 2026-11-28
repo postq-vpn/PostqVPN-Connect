@@ -70,7 +70,9 @@ async fn write_record(record: &Value) -> Result<(), String> {
     record["version"] = json!(VERSION);
     let path = state_path();
     let tmp = path.with_extension("json.tmp");
-    crate::private_file::write(&tmp, format!("{record:#}\n")).await.map_err(|e| e.to_string())?;
+    crate::private_file::write(&tmp, format!("{record:#}\n"))
+        .await
+        .map_err(|e| e.to_string())?;
     tokio::fs::rename(&tmp, &path).await.map_err(|e| e.to_string())
 }
 
@@ -87,7 +89,9 @@ fn parse_uptime(text: &str) -> Option<Duration> {
 
 /// Настройки к сохранению: прежние плюс текущие. Если отключение оборвалось на середине, уже
 /// удалённые блоки остаются в записи, и «Включить» вернёт всё.
-fn merge_subnets(saved: serde_json::Map<String, Value>, current: &Value, names: &[String]) -> serde_json::Map<String, Value> {
+fn merge_subnets(
+    saved: serde_json::Map<String, Value>, current: &Value, names: &[String],
+) -> serde_json::Map<String, Value> {
     let mut merged = saved;
     for name in names {
         merged.insert(name.clone(), current[name].clone());
@@ -141,7 +145,11 @@ fn subnet_write(name: &str, config: &Value) -> Value {
 /// Настройки, с которыми веб-интерфейс роутера включает IPv6 у сегмента. Имя `Default` берётся,
 /// только если оно свободно: иначе запись перепривязала бы блок другого сегмента.
 fn default_subnets(current: &Value) -> serde_json::Map<String, Value> {
-    let name = if current.get("Default").is_some() { format!("ipv6Subnet_{HOME_SEGMENT}") } else { "Default".into() };
+    let name = if current.get("Default").is_some() {
+        format!("ipv6Subnet_{HOME_SEGMENT}")
+    } else {
+        "Default".into()
+    };
     let config = json!({ "bind": HOME_SEGMENT, "mode": { "slaac": true }, "prefix": { "length": 64 }, "number": "0" });
     serde_json::Map::from_iter([(name, config)])
 }
@@ -154,7 +162,11 @@ async fn enable(state: &AppState) -> Result<(), String> {
         return Ok(());
     }
     let saved = saved_subnets().await;
-    let subnets = if saved.is_empty() { default_subnets(&current) } else { saved };
+    let subnets = if saved.is_empty() {
+        default_subnets(&current)
+    } else {
+        saved
+    };
     for (name, config) in &subnets {
         rci::write(state, &subnet_write(name, config)).await?;
     }
@@ -162,7 +174,8 @@ async fn enable(state: &AppState) -> Result<(), String> {
         log("ERROR", format!("Не удалось сохранить настройки роутера: {e}"));
     }
     // Запись остаётся: первый запуск уже был, панель не отключит IPv6 сама
-    _ = write_record(&json!({ "enabled_at": now(), "by": "button", "segment": HOME_SEGMENT, "subnets": subnets })).await;
+    _ = write_record(&json!({ "enabled_at": now(), "by": "button", "segment": HOME_SEGMENT, "subnets": subnets }))
+        .await;
     Ok(())
 }
 
@@ -223,7 +236,10 @@ pub fn start_check(state: AppState) {
                 }
                 Err(error) => {
                     if last_error.as_ref() != Some(&error) {
-                        log("WARN", format!("IPv6 в основной сети не отключён: {error}. Повтор через 10 секунд"));
+                        log(
+                            "WARN",
+                            format!("IPv6 в основной сети не отключён: {error}. Повтор через 10 секунд"),
+                        );
                         last_error = Some(error);
                     }
                     tokio::time::sleep(RETRY_INTERVAL).await;
@@ -256,11 +272,23 @@ pub struct Ipv6Req {
 /// Включает или отключает IPv6 в основной сети.
 pub async fn post_ipv6(State(state): State<AppState>, Json(req): Json<Ipv6Req>) -> impl IntoResponse {
     let _guard = CHANGE_LOCK.lock().await;
-    let result = if req.enabled { enable(&state).await } else { disable(&state, false).await };
-    let action = if req.enabled { "включить" } else { "отключить" };
+    let result = if req.enabled {
+        enable(&state).await
+    } else {
+        disable(&state, false).await
+    };
+    let action = if req.enabled {
+        "включить"
+    } else {
+        "отключить"
+    };
     match result {
         Ok(()) => {
-            let done = if req.enabled { "включён" } else { "отключён" };
+            let done = if req.enabled {
+                "включён"
+            } else {
+                "отключён"
+            };
             log("INFO", format!("IPv6 в основной сети {done} из панели"));
             Json(json!({ "success": true }))
         }
@@ -277,7 +305,10 @@ pub async fn post_ipv6(State(state): State<AppState>, Json(req): Json<Ipv6Req>) 
 fn should_ask(record: Option<&Value>, enabled: bool) -> bool {
     !enabled
         && record.is_some_and(|r| {
-            let auto = r.get("auto").and_then(Value::as_bool).unwrap_or(r.get("disabled_at").is_some());
+            let auto = r
+                .get("auto")
+                .and_then(Value::as_bool)
+                .unwrap_or(r.get("disabled_at").is_some());
             auto && !is_pending(r) && r.get("answered").and_then(Value::as_bool) != Some(true)
         })
 }
@@ -301,7 +332,9 @@ pub async fn get_ipv6_status(State(state): State<AppState>) -> impl IntoResponse
     match is_enabled(&state).await {
         Ok(enabled) => {
             let ask = should_ask(read_record().await.as_ref(), enabled);
-            Json(json!({ "success": true, "available": true, "enabled": enabled, "ask": ask, "can_enable": !rci::using_console() }))
+            Json(
+                json!({ "success": true, "available": true, "enabled": enabled, "ask": ask, "can_enable": !rci::using_console() }),
+            )
         }
         Err(_) => Json(json!({ "success": true, "available": false })),
     }
@@ -346,11 +379,26 @@ mod tests {
         let auto = json!({ "disabled_at": 1, "auto": true });
         assert!(should_ask(Some(&auto), false));
         assert!(!should_ask(Some(&auto), true), "IPv6 уже включили");
-        assert!(!should_ask(Some(&json!({ "disabled_at": 1, "auto": true, "answered": true })), false));
-        assert!(!should_ask(Some(&json!({ "disabled_at": 1, "auto": false })), false), "отключили кнопкой");
-        assert!(!should_ask(Some(&json!({ "found_off_at": 1 })), false), "был выключен до панели");
-        assert!(should_ask(Some(&json!({ "disabled_at": 1 })), false), "запись v1.2.24 без пометки");
-        assert!(!should_ask(Some(&json!({ "disabled_at": 1, "answered": true })), false), "запись v1.2.22 с ответом");
+        assert!(!should_ask(
+            Some(&json!({ "disabled_at": 1, "auto": true, "answered": true })),
+            false
+        ));
+        assert!(
+            !should_ask(Some(&json!({ "disabled_at": 1, "auto": false })), false),
+            "отключили кнопкой"
+        );
+        assert!(
+            !should_ask(Some(&json!({ "found_off_at": 1 })), false),
+            "был выключен до панели"
+        );
+        assert!(
+            should_ask(Some(&json!({ "disabled_at": 1 })), false),
+            "запись v1.2.24 без пометки"
+        );
+        assert!(
+            !should_ask(Some(&json!({ "disabled_at": 1, "answered": true })), false),
+            "запись v1.2.22 с ответом"
+        );
         assert!(!should_ask(Some(&json!({ "enabled_at": 1 })), false), "IPv6 вернули");
         assert!(!should_ask(None, false));
     }
@@ -365,15 +413,24 @@ mod tests {
 
     #[test]
     fn reads_uptime() {
-        assert_eq!(parse_uptime("100702.18 291013.82\n"), Some(Duration::from_secs_f64(100702.18)));
+        assert_eq!(
+            parse_uptime("100702.18 291013.82\n"),
+            Some(Duration::from_secs_f64(100702.18))
+        );
         assert_eq!(parse_uptime(""), None);
         assert_eq!(parse_uptime("abc 1"), None);
     }
 
     #[test]
     fn no_dialog_while_disable_is_unfinished() {
-        assert!(!should_ask(Some(&json!({ "disabled_at": 1, "auto": true, "pending": true })), false));
-        assert!(should_ask(Some(&json!({ "disabled_at": 1, "auto": true, "pending": false })), false));
+        assert!(!should_ask(
+            Some(&json!({ "disabled_at": 1, "auto": true, "pending": true })),
+            false
+        ));
+        assert!(should_ask(
+            Some(&json!({ "disabled_at": 1, "auto": true, "pending": false })),
+            false
+        ));
     }
 
     #[test]
