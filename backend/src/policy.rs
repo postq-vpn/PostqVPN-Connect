@@ -2,7 +2,9 @@
 //!
 //! XKeen читает метку политики только при запуске, поэтому политика, созданная или изменённая
 //! позже, заработает после его перезапуска. Панель показывает такое расхождение и умеет создать
-//! политику, если её нет: для основного сегмента, через текущее основное подключение.
+//! политику, если её нет, через текущее основное подключение: кнопкой в панели — сразу для
+//! основного сегмента, установщиком (`xkeen-ui ensure-policy`) — без привязки, через VPN идут
+//! только устройства, выбранные в панели.
 
 use crate::console::as_list;
 use crate::logger::log;
@@ -137,11 +139,14 @@ async fn wait_default_route(state: &AppState, name: &str) -> Result<(), String> 
     Err("у новой политики не появился маршрут в интернет".into())
 }
 
-async fn build_policy(state: &AppState, name: &str, connection: &str) -> Result<(), String> {
+async fn build_policy(state: &AppState, name: &str, connection: &str, bind_segment: bool) -> Result<(), String> {
     rci::command(state, &format!("ip policy {name}")).await?;
     rci::command(state, &format!("ip policy {name} description {XKEEN_POLICY}")).await?;
     rci::command(state, &format!("ip policy {name} permit global {connection}")).await?;
     wait_default_route(state, name).await?;
+    if !bind_segment {
+        return Ok(());
+    }
     rci::command(state, &format!("ip hotspot policy {HOME_SEGMENT} {name}")).await?;
     let hotspot = rci::get(state, "ip/hotspot").await?;
     if segment_policy(&hotspot, HOME_SEGMENT).as_deref() != Some(name) {
@@ -150,56 +155,115 @@ async fn build_policy(state: &AppState, name: &str, connection: &str) -> Result<
     Ok(())
 }
 
-/// Создаёт политику, если её нет. Возвращает её имя, `None` — политика уже была.
-/// При ошибке созданное удаляется: роутер остаётся как был.
-async fn ensure_policy(state: &AppState) -> Result<Option<String>, String> {
+/// Создаёт политику, если её нет; `bind_segment` — сразу привязать к ней основной сегмент.
+/// Возвращает её имя, `None` — политика уже была. При ошибке созданное удаляется: роутер
+/// остаётся как был.
+async fn ensure_policy(state: &AppState, bind_segment: bool) -> Result<Option<String>, String> {
     let policies = rci::get(state, "show/ip/policy").await?;
     if xkeen_policy(&policies).is_some() {
         return Ok(None);
     }
-    let hotspot = rci::get(state, "ip/hotspot").await?;
-    if let Some(other) = segment_policy(&hotspot, HOME_SEGMENT) {
-        return Err(format!(
-            "На основной сети уже стоит другая политика ({other}), панель её не меняет"
-        ));
-    }
     let interfaces = rci::get(state, "show/interface").await?;
-    if interfaces.get(HOME_SEGMENT).is_none() {
-        return Err("На роутере нет основной сети (Bridge0)".into());
+    if bind_segment {
+        let hotspot = rci::get(state, "ip/hotspot").await?;
+        if let Some(other) = segment_policy(&hotspot, HOME_SEGMENT) {
+            return Err(format!(
+                "На основной сети уже стоит другая политика ({other}), панель её не меняет"
+            ));
+        }
+        if interfaces.get(HOME_SEGMENT).is_none() {
+            return Err("На роутере нет основной сети (Bridge0)".into());
+        }
     }
     let connection = default_connection(&interfaces).ok_or("Нет активного подключения к интернету")?;
     let name = free_policy_name(&policies).ok_or("На роутере нет свободного места для политики")?;
 
-    if let Err(error) = build_policy(state, &name, &connection).await {
+    if let Err(error) = build_policy(state, &name, &connection, bind_segment).await {
         if let Err(e) = rci::command(state, &format!("no ip policy {name}")).await {
             log("ERROR", format!("Не удалось удалить политику {name}: {e}"));
         }
         log("ERROR", format!("Политика xkeen не создана: {error}"));
         return Err(format!("Не удалось создать политику: {error}"));
     }
+    let scope = if bind_segment {
+        "для основной сети"
+    } else {
+        "без привязки устройств"
+    };
     log(
         "INFO",
-        format!("Создана политика xkeen ({name}) для основной сети через {connection}"),
+        format!("Создана политика xkeen ({name}) {scope} через {connection}"),
     );
     Ok(Some(name))
+}
+
+/// Сохраняет настройки роутера: без этого созданное пропало бы после перезагрузки.
+async fn save_router_config(state: &AppState) -> Option<String> {
+    let error = rci::command(state, "system configuration save").await.err();
+    if let Some(e) = &error {
+        log("ERROR", format!("Не удалось сохранить настройки роутера: {e}"));
+    }
+    error
+}
+
+/// Итог `xkeen-ui ensure-policy` для установщика.
+pub enum Ensured {
+    /// Имя политики, сколько устройств привязано и ошибки привязки по MAC.
+    Created {
+        name: String,
+        bound: usize,
+        failed: Vec<(String, String)>,
+    },
+    Existed,
+}
+
+/// Для установщика: политика xkeen без привязки сегмента, если её нет. `bind_devices` (при
+/// обновлении) — привязать к ней поштучно устройства основной сети: пока политики не было, через
+/// VPN шли все, так для них ничего не меняется, но каждое можно выключить. Не вышло прочитать
+/// устройства — политика удаляется, чтобы после перезапуска XKeen никто не остался без VPN.
+/// XKeen не перезапускается — он подхватит политику при следующем запуске.
+pub async fn ensure_unbound(state: &AppState, bind_devices: bool) -> Result<Ensured, String> {
+    let Some(name) = ensure_policy(state, false).await? else {
+        return Ok(Ensured::Existed);
+    };
+    let (bound, failed) = match bind_devices {
+        false => (0, Vec::new()),
+        true => match crate::devices::bind_segment_hosts(state, HOME_SEGMENT).await {
+            Ok(result) => result,
+            Err(e) => {
+                if let Err(e) = rci::command(state, &format!("no ip policy {name}")).await {
+                    log("ERROR", format!("Не удалось удалить политику {name}: {e}"));
+                }
+                return Err(format!("не удалось привязать устройства: {e}"));
+            }
+        },
+    };
+    if bound > 0 {
+        log("INFO", format!("К политике xkeen привязано устройств: {bound}"));
+    }
+    for (mac, e) in &failed {
+        log("WARN", format!("Устройство {mac} не привязано к политике xkeen: {e}"));
+    }
+    match save_router_config(state).await {
+        Some(e) => Err(format!(
+            "политика {name} создана, но настройки роутера не сохранены: {e}"
+        )),
+        None => Ok(Ensured::Created { name, bound, failed }),
+    }
 }
 
 pub async fn post_policy(State(state): State<AppState>) -> impl IntoResponse {
     let Ok(_guard) = CREATE_LOCK.try_lock() else {
         return Json(json!({ "success": false, "error": "Политика уже создаётся" }));
     };
-    let created = match ensure_policy(&state).await {
+    let created = match ensure_policy(&state, true).await {
         Ok(created) => created,
         Err(error) => return Json(json!({ "success": false, "error": error })),
     };
-    // Без сохранения политика пропала бы после перезагрузки роутера
     let save_error = match created {
-        Some(_) => rci::command(&state, "system configuration save").await.err(),
+        Some(_) => save_router_config(&state).await,
         None => None,
     };
-    if let Some(error) = &save_error {
-        log("ERROR", format!("Не удалось сохранить настройки роутера: {error}"));
-    }
     let restart_error = crate::controller::restart_xkeen(&state).await.err();
     let outside = match rci::get(&state, "show/ip/hotspot").await {
         Ok(hosts) => hosts_outside(&hosts, HOME_SEGMENT),

@@ -104,9 +104,12 @@ download_files() {
 }
 
 install_xkeenui() {
+  # Переустановка поверх работавшей панели — для политики как обновление
+  local policy_args=""
   if [[ -d $STATIC_DIR || -f $XKEENUI_BIN || -f $XKEENUI_INIT || -f $LIGHTTPD_CONF ]]; then
     printf "${YELLOW}\n Обнаружены файлы XKeen UI, запуск переустановки...\n${NC}"
     uninstall_xkeenui
+    policy_args="--bind-devices"
   fi
 
   printf "${INFO} Начинаем установку...${NCN}"
@@ -123,6 +126,7 @@ install_xkeenui() {
     exit 1
   fi
 
+  ensure_xkeen_policy $policy_args
   finish_setup "установлен"
 }
 
@@ -159,6 +163,7 @@ update_xkeenui() {
     exit 1
   fi
 
+  ensure_xkeen_policy --bind-devices
   finish_setup "обновлен"
 }
 
@@ -193,6 +198,23 @@ uninstall_xkeenui() {
   (rm -rf $STATIC_DIR; rm -f $XKEENUI_BIN $XKEENUI_INIT) &
   spinner $! "Удаление файлов XKeen UI..."
   printf "${SUCCESS} Удаление XKeen-UI завершено${NCN}"
+}
+
+# Политика xkeen, если её нет; создаёт сама панель (`xkeen-ui ensure-policy`). При установке —
+# без устройств: через VPN пойдут выбранные в панели. При обновлении ($1 = --bind-devices) к ней
+# привязываются устройства основной сети: без политики через VPN шли все, так ничего не меняется.
+# Неудача установку не прерывает: политику можно создать позже из панели.
+ensure_xkeen_policy() {
+  local out_file="/tmp/xkeen-ui-policy.$$" result
+  "$XKEENUI_BIN" ensure-policy $1 > "$out_file" 2>/dev/null &
+  if spinner $! "Политика xkeen в роутере..."; then
+    result=$(tail -n 1 "$out_file")
+    printf ' %s\n' "$result"
+  else
+    result=$(tail -n 1 "$out_file")
+    printf "${YELLOW} %s. Создайте её позже в панели.${NC}\n" "${result:-Политика xkeen не создана}"
+  fi
+  rm -f "$out_file"
 }
 
 finish_setup() {

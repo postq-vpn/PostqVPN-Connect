@@ -151,6 +151,31 @@ pub struct VpnChange {
 /// Сколько устройств можно изменить одним запросом.
 const MAX_BATCH: usize = 256;
 
+/// Привязывает к политике xkeen все устройства сегмента, у которых нет своей политики
+/// (незарегистрированные регистрируются). Для обновления панели: пока политики не было, через
+/// VPN шли все, и с новой политикой для известных устройств ничего не меняется.
+/// Возвращает число привязанных и ошибки по MAC; настройки роутера не сохраняет.
+pub(crate) async fn bind_segment_hosts(
+    state: &AppState, segment: &str,
+) -> Result<(usize, Vec<(String, String)>), String> {
+    let hosts = rci::get(state, "show/ip/hotspot").await?;
+    let mut macs: Vec<String> = as_list(hosts.get("host"))
+        .into_iter()
+        .filter(|h| h.get("mws-backhaul").and_then(Value::as_bool) != Some(true))
+        .filter(|h| host_segment(h) == Some(segment) && text(h, "policy").is_none())
+        .filter_map(|h| text(h, "mac").map(str::to_ascii_lowercase))
+        .filter(|mac| valid_mac(mac))
+        .collect();
+    macs.sort();
+    macs.dedup();
+    if macs.is_empty() {
+        return Ok((0, Vec::new()));
+    }
+    let _guard = CHANGE_LOCK.lock().await;
+    let failed = change_vpn(state, &macs, true).await?;
+    Ok((macs.len() - failed.len(), failed))
+}
+
 /// Меняет привязку устройств; ошибки — по каждому MAC отдельно.
 async fn change_vpn(state: &AppState, macs: &[String], enabled: bool) -> Result<Vec<(String, String)>, String> {
     let policies = rci::get(state, "show/ip/policy").await?;

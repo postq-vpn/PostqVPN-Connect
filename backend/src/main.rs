@@ -81,6 +81,12 @@ enum Command {
     ResetPassword,
     /// Запустить установочный скрипт
     Setup,
+    /// Создать в роутере политику xkeen, если её нет (для установщика)
+    EnsurePolicy {
+        /// Привязать к новой политике устройства основной сети (при обновлении панели)
+        #[arg(long)]
+        bind_devices: bool,
+    },
 }
 
 const XKEEN_UI_INIT_CONTENT: &str = r#"#!/bin/sh
@@ -249,6 +255,27 @@ fn fatal_signal_message(sig: i32) -> &'static [u8] {
     }
 }
 
+/// Состояние для разовых команд без запуска сервера: настройки и доступ к роутеру.
+fn cli_state(debug: bool) -> AppState {
+    AppState {
+        settings: Arc::new(RwLock::new(load_settings())),
+        init_file: Arc::new(RwLock::new(None)),
+        http_client: reqwest::Client::builder()
+            .user_agent("XKeen-UI")
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .unwrap(),
+        update_checker: UpdateChecker::default(),
+        geo_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
+        log_tx: Arc::new(broadcast::channel::<String>(1).0),
+        log_watcher: Arc::new(tokio::sync::Mutex::new(None)),
+        app_config_lock: Arc::new(tokio::sync::Mutex::new(())),
+        debug,
+        rci_token: Arc::new(RwLock::new(rci_token::load())),
+    }
+}
+
 #[tokio::main]
 async fn main() {
     if std::env::args().any(|arg| arg == "-v" || arg == "-V" || arg == "--version") {
@@ -301,6 +328,28 @@ async fn main() {
 
     if let Some(command) = cli.command {
         match command {
+            Command::EnsurePolicy { bind_devices } => {
+                // Итог — последней строкой: установщик показывает её пользователю
+                let state = cli_state(cli.debug);
+                match policy::ensure_unbound(&state, bind_devices).await {
+                    Ok(policy::Ensured::Created { name, bound, failed }) => {
+                        let failed = match failed.len() {
+                            0 => String::new(),
+                            n => format!(", не удалось привязать: {n}"),
+                        };
+                        match bind_devices {
+                            true => println!("Создана политика xkeen ({name}), через VPN устройств: {bound}{failed}"),
+                            false => println!("Создана политика xkeen ({name})"),
+                        }
+                    }
+                    Ok(policy::Ensured::Existed) => println!("Политика xkeen уже есть"),
+                    Err(e) => {
+                        println!("Политика xkeen не создана: {e}");
+                        exit(1);
+                    }
+                }
+                exit(0);
+            }
             Command::Setup => {
                 use std::os::unix::process::CommandExt;
                 let err = std::process::Command::new("sh")
