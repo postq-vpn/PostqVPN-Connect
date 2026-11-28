@@ -18,6 +18,13 @@ import { cn, repoSlug } from '../../lib/utils'
 const GITHUB_API = 'https://api.github.com/repos'
 const JSDELIVR_API = 'https://data.jsdelivr.com/v1/package/gh'
 const FETCH_TIMEOUT_MS = 5000
+/** Старые релизы панели повторяют описание и возможности; показываем только «Что нового». */
+const WHATS_NEW = /^#{2,3}\s*Что нового\s*$/m
+
+function releaseNotes(body: string) {
+  const heading = WHATS_NEW.exec(body)
+  return (heading ? body.slice(heading.index + heading[0].length) : body).trim()
+}
 const CORE_REPOS = {
   xray: 'XTLS/Xray-core',
   self: 'postq-vpn/XKeenPQ-UI',
@@ -108,7 +115,7 @@ export function UpdateModal({ onInstalled }: { onInstalled: () => void }) {
             name: r.name ?? '',
             published_at: (r.published_at ?? '').split('T')[0] ?? '',
             is_prerelease: !!r.prerelease,
-            body: r.body ?? '',
+            body: releaseNotes(r.body ?? ''),
             assets: (r.assets ?? []).map((a) => a.name),
           }))
           .filter((r) => r.version)

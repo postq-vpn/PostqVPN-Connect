@@ -7,7 +7,29 @@ on:
         required: true
         type: string
 jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Описание релиза — раздел версии из CHANGELOG.md; без него релиз не собираем
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          awk -v h="## $VERSION" '$0 == h || index($0, h " ") == 1 { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md \
+            | sed -e '/./,$!d' > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::В CHANGELOG.md нет раздела «## $VERSION — дата»"
+            exit 1
+          fi
+          cat release-notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+
   frontend:
+    needs: notes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -122,4 +144,5 @@ jobs:
         with:
           tag_name: ${{ inputs.version }}
           prerelease: true
+          body_path: artifacts/release-notes/release-notes.md
           files: artifacts/xkeen-ui-*/*
