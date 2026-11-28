@@ -108,25 +108,33 @@ export function VpnBlock({
   const primarySub = subs.find((s) => withoutAutoServers(s.server_list).length > 0)
   const route = primarySub ? describeRoute(primarySub, current) : null
 
-  const title = isPending ? pendingText || 'Проверяю…' : isRunning ? 'VPN включён' : 'VPN выключен'
+  // Без подписки включать нечего: карточка просит добавить подписку, кнопка серая. Если XKeen
+  // всё же работает, кнопка остаётся — чтобы его можно было выключить.
+  const noSubscription = !loading && subs.length === 0
+  const title = isPending ? pendingText || 'Проверяю…' : noSubscription ? 'VPN не настроен' : isRunning ? 'VPN включён' : 'VPN выключен'
   const caption = isPending
     ? 'Это займёт несколько секунд'
-    : !isRunning
-      ? 'Устройства выходят в интернет напрямую'
-      : (route ?? (subs.length === 0 && !loading ? 'Нет подписки — серверов пока нет' : 'Сайты из списков идут через VPN'))
+    : noSubscription
+      ? 'Добавьте подписку, чтобы включить VPN'
+      : !isRunning
+        ? 'Устройства выходят в интернет напрямую'
+        : (route ?? 'Сайты из списков идут через VPN')
+  // Нечего включать — кнопки питания нет совсем; на телефоне вместо стеклянного блока одна карточка
+  const showPower = !(noSubscription && !isRunning)
 
-  const dataState = isPending ? 'pending' : isRunning ? 'running' : 'stopped'
+  const dataState = isPending ? 'pending' : isRunning && !noSubscription ? 'running' : 'stopped'
 
   const morphRef = useRef<HTMLElement>(null)
   const morphSentinelRef = useRef<HTMLDivElement>(null)
-  useCollapseOnScroll(morphRef, morphSentinelRef)
+  useCollapseOnScroll(morphRef, morphSentinelRef, showPower)
 
   const powerButton = (hero: boolean) => {
     const assembling = isPending && starting === (hero ? 'hero' : 'card')
     return (
       <button
         type="button"
-        aria-pressed={isRunning}
+        // Без подписки VPN не работает, даже если XKeen запущен: кнопка серая, но выключить его можно
+        aria-pressed={isRunning && !noSubscription}
         aria-label={isRunning ? 'Выключить VPN' : 'Включить VPN'}
         title={isRunning ? 'Выключить VPN' : 'Включить VPN'}
         className={cn('rd-power', hero && 'rd-power--hero rd-power--morph', fromLiquid && 'rd-power--from-liquid')}
@@ -159,18 +167,22 @@ export function VpnBlock({
           При прокрутке сворачивается, как шапка профиля в Telegram: кнопка уменьшается и уезжает вправо,
           текст — влево (globals.css, .rd-vpn-morph). Место в вёрстке не меняется, список уходит под стекло. */}
       {/* Метка исходного места блока; отрицательный отступ гасит промежуток колонки после неё */}
-      <div ref={morphSentinelRef} aria-hidden className="-mb-(--rd-space-grid) lg:hidden" />
-      <section ref={morphRef} className="rd-vpn-morph rd-vpn-card--pinned lg:hidden" aria-labelledby="vpn-title-compact">
-        <div className="rd-card rd-vpn-card rd-liquid-glass rd-vpn-morph__card" data-state={dataState} data-sonar={sonar || undefined}>
-          <div className="rd-vpn-morph__power">{powerButton(true)}</div>
-          <div className="rd-vpn-morph__text">
-            <h2 id="vpn-title-compact" className="rd-title rd-vpn-morph__line rd-vpn-morph__title" aria-live="polite">
-              {title}
-            </h2>
-            <p className="rd-meta rd-vpn-morph__line rd-vpn-morph__caption">{caption}</p>
-          </div>
-        </div>
-      </section>
+      {showPower && (
+        <>
+          <div ref={morphSentinelRef} aria-hidden className="-mb-(--rd-space-grid) lg:hidden" />
+          <section ref={morphRef} className="rd-vpn-morph rd-vpn-card--pinned lg:hidden" aria-labelledby="vpn-title-compact">
+            <div className="rd-card rd-vpn-card rd-liquid-glass rd-vpn-morph__card" data-state={dataState} data-sonar={sonar || undefined}>
+              <div className="rd-vpn-morph__power">{powerButton(true)}</div>
+              <div className="rd-vpn-morph__text">
+                <h2 id="vpn-title-compact" className="rd-title rd-vpn-morph__line rd-vpn-morph__title" aria-live="polite">
+                  {title}
+                </h2>
+                <p className="rd-meta rd-vpn-morph__line rd-vpn-morph__caption">{caption}</p>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
 
       <section
         className="rd-card rd-vpn-card flex flex-col gap-(--rd-space-card)"
@@ -178,14 +190,14 @@ export function VpnBlock({
         data-sonar={sonar || undefined}
         aria-labelledby="vpn-title"
       >
-        <div className="flex items-center justify-between gap-(--rd-space-group) max-lg:hidden">
+        <div className={cn('flex items-center justify-between gap-(--rd-space-group)', showPower && 'max-lg:hidden')}>
           <div className="flex min-w-0 flex-col gap-(--rd-space-title)">
             <h2 id="vpn-title" className="rd-title" aria-live="polite">
               {title}
             </h2>
             <p className="rd-meta truncate">{caption}</p>
           </div>
-          {powerButton(false)}
+          {showPower && powerButton(false)}
         </div>
 
         {loading ? (
@@ -198,12 +210,10 @@ export function VpnBlock({
             </div>
           </div>
         ) : subs.length === 0 ? (
-          <div className="flex flex-col items-start gap-(--rd-space-group) rounded-[var(--rd-radius-md)] bg-[var(--rd-field)] p-(--rd-space-card)">
-            <p className="rd-body text-[var(--rd-body)]">Серверы появятся, когда вы добавите подписку.</p>
-            <button type="button" className="rd-btn-soft" onClick={onAddSubscription}>
-              Добавить подписку
-            </button>
-          </div>
+          // На компьютере рядом карточка подписки со своей кнопкой; на телефоне она на другой вкладке
+          <button type="button" className="rd-btn w-full lg:hidden" onClick={onAddSubscription}>
+            Добавить подписку
+          </button>
         ) : (
           subs.map((sub) => <ServerPicker key={sub.tag} sub={sub} state={state} withTitle={subs.length > 1} />)
         )}
@@ -239,8 +249,10 @@ const MORPH_SNAP_MS = 140
  * только задаёт её границы. Иначе прогресс пишется в `--p` — на кадре прокрутки только арифметика от
  * scrollY: где блок прилипает, измеряется заранее (при загрузке и при смене размеров страницы).
  */
-function useCollapseOnScroll(ref: React.RefObject<HTMLElement | null>, sentinelRef: React.RefObject<HTMLElement | null>) {
+/** `enabled` — блок на экране; появился позже (добавили подписку) — эффект подключается заново. */
+function useCollapseOnScroll(ref: React.RefObject<HTMLElement | null>, sentinelRef: React.RefObject<HTMLElement | null>, enabled: boolean) {
   useEffect(() => {
+    if (!enabled) return
     let frame = 0
     let snapTimer: ReturnType<typeof setTimeout> | undefined
     // scrollY, с которого блок прилипает, и сколько прокрутки занимает сворачивание
@@ -326,7 +338,7 @@ function useCollapseOnScroll(ref: React.RefObject<HTMLElement | null>, sentinelR
       window.removeEventListener('touchend', onTouchEnd)
       window.removeEventListener('touchcancel', onTouchEnd)
     }
-  }, [ref, sentinelRef])
+  }, [ref, sentinelRef, enabled])
 }
 
 /** Серверы подписки: «Авто» и серверы, российские — в конце отдельной группой. */
