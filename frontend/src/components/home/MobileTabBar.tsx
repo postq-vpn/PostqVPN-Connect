@@ -1,4 +1,5 @@
 import { CreditCard as IconSubscription, House as IconHome, Router as IconRouter } from 'lucide-react'
+import { startTransition, useState } from 'react'
 import { cn } from '../../lib/utils'
 
 export type MobileTab = 'home' | 'subscription' | 'router'
@@ -13,7 +14,18 @@ export const MOBILE_TABS: readonly { id: MobileTab; label: string; icon: typeof 
 
 /** Нижняя панель разделов на телефоне — как в кабинете: стекло, одна подложка скользит к выбранному разделу. */
 export function MobileTabBar({ active, onSelect }: { active: MobileTab; onSelect: (tab: MobileTab) => void }) {
-  const activeIndex = MOBILE_TABS.findIndex((tab) => tab.id === active)
+  // Подложка и иконка переезжают сразу по нажатию, а смена раздела (перерисовка всей панели)
+  // идёт в startTransition и уступает кадры анимации. Иначе на телефоне пауза после нажатия,
+  // и подложка едет, пока главный поток занят новым разделом.
+  const [tap, setTap] = useState<{ to: MobileTab; from: MobileTab } | null>(null)
+  // Раздел сменился (дошло нажатие или логотип вернул на «Главную») — нажатие отработало.
+  const [seenActive, setSeenActive] = useState(active)
+  if (seenActive !== active) {
+    setSeenActive(active)
+    setTap(null)
+  }
+  const shown = tap && tap.from === active ? tap.to : active
+  const activeIndex = MOBILE_TABS.findIndex((tab) => tab.id === shown)
 
   return (
     <nav
@@ -35,15 +47,19 @@ export function MobileTabBar({ active, onSelect }: { active: MobileTab; onSelect
           }}
         />
         {MOBILE_TABS.map(({ id, label, icon: Icon, filled: Filled }) => {
-          const isActive = id === active
+          const isActive = id === shown
           return (
             <button
               key={id}
               type="button"
               aria-current={isActive ? 'page' : undefined}
-              onClick={() => onSelect(id)}
+              onClick={() => {
+                if (id === shown) return onSelect(id)
+                setTap({ to: id, from: active })
+                startTransition(() => onSelect(id))
+              }}
               className={cn(
-                'relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-[18px] transition-[color,transform] duration-200 active:scale-[0.92]',
+                'relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-[18px] transition-transform duration-200 active:scale-[0.92]',
                 isActive ? 'text-[var(--rd-heading)]' : 'text-[var(--rd-body)] hover:text-[var(--rd-heading)]'
               )}
             >
