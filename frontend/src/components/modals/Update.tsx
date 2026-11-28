@@ -27,7 +27,7 @@ function releaseNotes(body: string) {
 }
 const CORE_REPOS = {
   xray: 'XTLS/Xray-core',
-  self: 'postq-vpn/XKeenPQ-UI',
+  self: 'postq-vpn/PostqVPN-Connect',
 } as const
 
 const mdClass = `

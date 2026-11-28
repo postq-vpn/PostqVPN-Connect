@@ -176,7 +176,7 @@ sed -i 's,http://bin.entware.net/,http://mirrors.nju.edu.cn/entware/,g' /opt/etc
 ### 5. Установите XKeen и панель
 
 ```sh
-curl -L https://raw.githubusercontent.com/postq-vpn/XKeenPQ-UI/main/setup.sh | sh -s -- auto
+curl -L https://raw.githubusercontent.com/postq-vpn/PostqVPN-Connect/main/setup.sh | sh -s -- auto
 ```
 
 Команда сама смотрит, что уже стоит на роутере, и делает только нужное — без вопросов:
@@ -236,7 +236,7 @@ XKeen ставится с ядром Xray, геобазами, списками 
 Токен можно передать и сразу в команде — пригодится, если терминал не интерактивный (например, `ssh` без `-t`):
 
 ```sh
-curl -L https://raw.githubusercontent.com/postq-vpn/XKeenPQ-UI/main/setup.sh | sh -s -- auto token=ВАШ_ТОКЕН
+curl -L https://raw.githubusercontent.com/postq-vpn/PostqVPN-Connect/main/setup.sh | sh -s -- auto token=ВАШ_ТОКЕН
 ```
 
 ### 6. Подключите подписку
@@ -257,7 +257,7 @@ curl -L https://raw.githubusercontent.com/postq-vpn/XKeenPQ-UI/main/setup.sh | s
 Обновить её можно и той же командой, что ставит её, — она работает как [при установке](#5-установите-xkeen-и-панель):
 
 ```sh
-curl -L https://raw.githubusercontent.com/postq-vpn/XKeenPQ-UI/main/setup.sh | sh -s -- auto
+curl -L https://raw.githubusercontent.com/postq-vpn/PostqVPN-Connect/main/setup.sh | sh -s -- auto
 ```
 
 Актуальный XKeen и ядро Xray команда не трогает и обновляет только панель. Порт, пароль, подписки
@@ -266,7 +266,7 @@ curl -L https://raw.githubusercontent.com/postq-vpn/XKeenPQ-UI/main/setup.sh | s
 Бета-версия ставится с параметром `beta`:
 
 ```sh
-curl -L https://raw.githubusercontent.com/postq-vpn/XKeenPQ-UI/main/setup.sh | sh -s -- auto beta
+curl -L https://raw.githubusercontent.com/postq-vpn/PostqVPN-Connect/main/setup.sh | sh -s -- auto beta
 ```
 
 <details>
@@ -276,7 +276,7 @@ curl -L https://raw.githubusercontent.com/postq-vpn/XKeenPQ-UI/main/setup.sh | s
 Без `auto` скрипт показывает меню и работает только с панелью:
 
 ```sh
-curl -L https://raw.githubusercontent.com/postq-vpn/XKeenPQ-UI/main/setup.sh | sh
+curl -L https://raw.githubusercontent.com/postq-vpn/PostqVPN-Connect/main/setup.sh | sh
 ```
 
 | Пункт | Что делает |
@@ -292,7 +292,7 @@ curl -L https://raw.githubusercontent.com/postq-vpn/XKeenPQ-UI/main/setup.sh | s
 <br>
 
 1. Узнайте архитектуру роутера: `opkg print-architecture` (`aarch64` → `arm64-v8a`, `mipsel` → `mips32le`, `mips` → `mips32`).
-2. Скачайте файл `xkeen-ui-<архитектура>` со страницы [релизов](https://github.com/postq-vpn/XKeenPQ-UI/releases/latest).
+2. Скачайте файл `xkeen-ui-<архитектура>` со страницы [релизов](https://github.com/postq-vpn/PostqVPN-Connect/releases/latest).
 3. Положите его на роутер в `/opt/tmp/` (например, через SFTP).
 4. Запустите скрипт без `auto` и выберите пункт `1`: он подхватит файл из `/opt/tmp/`.
 
